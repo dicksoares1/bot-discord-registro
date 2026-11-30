@@ -96,8 +96,8 @@ bot = commands.Bot(command_prefix="!", intents=discord.Intents.all())
 # ────────────────────────────────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO, handlers=[logging.StreamHandler(sys.stdout)])
 logger = logging.getLogger('VDR_BOT_V8')
-VERSAO_BOT = 'V8.4.0'  # PATCH 004 — central de transferências acumuladas
-PATCH_ATUAL = 'PATCH 004'
+VERSAO_BOT = 'V8.5.0'  # PATCH 005 — recuperação da autenticação Twitch
+PATCH_ATUAL = 'PATCH 005'
 
 # ────────────────────────────────────────────────────────────────────────────────
 # 1.2 — TOKENS E VARIÁVEIS DE AMBIENTE
@@ -2238,6 +2238,11 @@ cache_lives_timestamp = 0
 CACHE_LIVES_TTL = 120
 twitch_token = None
 twitch_token_expira = 0
+# ────────────────────────────────────────────────────────────────────────────────
+# BLOCO GLOBAL — PATCH 005: COORDENAÇÃO DE AUTENTICAÇÃO TWITCH
+# ────────────────────────────────────────────────────────────────────────────────
+_twitch_token_lock = asyncio.Lock()
+_twitch_autenticacao_tentar_apos = 0.0
 lavagens_pendentes = {}
 bau_print_pendente = {}
 armas_print_pendente = {}
@@ -5465,25 +5470,16 @@ async def obter_token_kick_ao_vivo():
 # FUNÇÃO: consultar_live_automatica
 # ────────────────────────────────────────────────────────────────────────────────
 async def consultar_live_automatica(plataforma, canal):
-    """Retorna (True/False/None, título, jogo, imagem); None significa ERRO."""
+    """Retorna (online, título, jogo, imagem); online=None indica falha de consulta."""
     if not http_session or http_session.closed:
         return None, None, None, None
     try:
         timeout = aiohttp.ClientTimeout(total=15)
         if plataforma == 'twitch':
-            token = await obter_token_twitch()
-            if not token or not TWITCH_CLIENT_ID:
+            dados = await consultar_twitch_helix(canal)
+            if dados is None:
+                # Não confundir falha OAuth com encerramento da transmissão.
                 return None, None, None, None
-            async with http_session.get(
-                'https://api.twitch.tv/helix/streams',
-                params={'user_login': canal},
-                headers={'Client-ID': TWITCH_CLIENT_ID, 'Authorization': f'Bearer {token}'},
-                timeout=timeout,
-            ) as resposta:
-                if resposta.status != 200:
-                    logger.warning('⚠️ Twitch %s: HTTP %s', canal, resposta.status)
-                    return None, None, None, None
-                dados = await resposta.json(content_type=None)
             streams = dados.get('data') if isinstance(dados, dict) else None
             if not isinstance(streams, list):
                 return None, None, None, None
@@ -5765,58 +5761,139 @@ async def desativar_live_manual(live_id):
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: obter_token_twitch
 # ────────────────────────────────────────────────────────────────────────────────
-async def obter_token_twitch():
-    global twitch_token, twitch_token_expira
-    agora_ts = time_module.time()
-    if twitch_token and agora_ts < twitch_token_expira:
-        return twitch_token
-    url = "https://id.twitch.tv/oauth2/token"
-    params = {
-        "client_id": TWITCH_CLIENT_ID,
-        "client_secret": TWITCH_CLIENT_SECRET,
-        "grant_type": "client_credentials"
-    }
-    try:
-        async with http_session.post(url, params=params) as r:
-            data = await r.json()
-            if "access_token" not in data:
-                logger.error(f"Erro Twitch API: {data}")
-                return None
-            twitch_token = data["access_token"]
-            twitch_token_expira = agora_ts + data["expires_in"] - 100
-            return twitch_token
-    except Exception as e:
-        logger.error(f"❌ Erro ao obter token Twitch: {e}")
+async def obter_token_twitch(forcar_renovacao=False, token_rejeitado=None):
+    """Obtém app access token, serializando renovação e evitando tempestade OAuth."""
+    global twitch_token, twitch_token_expira, _twitch_autenticacao_tentar_apos
+    if not TWITCH_CLIENT_ID or not TWITCH_CLIENT_SECRET:
+        logger.error('❌ Twitch: TWITCH_CLIENT_ID / TWITCH_CLIENT_SECRET ausentes no Railway')
+        return None
+    if not http_session or http_session.closed:
         return None
 
+    async with _twitch_token_lock:
+        instante = time_module.time()
+        if instante < _twitch_autenticacao_tentar_apos:
+            return None
+
+        # Outra chamada pode já ter trocado o token rejeitado enquanto aguardávamos.
+        if (twitch_token and instante < twitch_token_expira and
+                (not forcar_renovacao or (token_rejeitado and twitch_token != token_rejeitado))):
+            return twitch_token
+
+        if forcar_renovacao:
+            twitch_token = None
+            twitch_token_expira = 0
+
+        try:
+            async with http_session.post(
+                'https://id.twitch.tv/oauth2/token',
+                data={
+                    'client_id': TWITCH_CLIENT_ID,
+                    'client_secret': TWITCH_CLIENT_SECRET,
+                    'grant_type': 'client_credentials',
+                },
+                timeout=aiohttp.ClientTimeout(total=15),
+            ) as resposta:
+                if resposta.status != 200:
+                    logger.error('❌ Twitch OAuth retornou HTTP %s; confira credenciais no Railway', resposta.status)
+                    twitch_token = None
+                    twitch_token_expira = 0
+                    _twitch_autenticacao_tentar_apos = time_module.time() + 60
+                    return None
+                dados = await resposta.json(content_type=None)
+
+            token_novo = dados.get('access_token') if isinstance(dados, dict) else None
+            if not token_novo:
+                logger.error('❌ Twitch OAuth não retornou access_token')
+                twitch_token = None
+                twitch_token_expira = 0
+                _twitch_autenticacao_tentar_apos = time_module.time() + 60
+                return None
+            try:
+                segundos = int(dados.get('expires_in', 3600))
+            except (TypeError, ValueError):
+                segundos = 3600
+            twitch_token = token_novo
+            twitch_token_expira = time_module.time() + max(1, segundos - min(120, max(5, segundos // 10)))
+            _twitch_autenticacao_tentar_apos = 0.0
+            logger.info('✅ Twitch OAuth: token obtido/renovado com sucesso')
+            return twitch_token
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, TypeError) as erro:
+            logger.warning('⚠️ Twitch OAuth indisponível: %s', type(erro).__name__)
+            twitch_token = None
+            twitch_token_expira = 0
+            _twitch_autenticacao_tentar_apos = time_module.time() + 60
+            return None
+
 # ────────────────────────────────────────────────────────────────────────────────
-# FUNÇÃO: checar_twitch
+# FUNÇÃO: consultar_twitch_helix — PATCH 005
 # ────────────────────────────────────────────────────────────────────────────────
+async def consultar_twitch_helix(canal):
+    """Consulta Helix; renova uma vez no HTTP 401; None = erro, não offline."""
+    global twitch_token, twitch_token_expira, _twitch_autenticacao_tentar_apos
+    if not http_session or http_session.closed:
+        return None
+
+    token = await obter_token_twitch()
+    if not token:
+        return None
+
+    for tentativa in range(2):
+        try:
+            async with http_session.get(
+                'https://api.twitch.tv/helix/streams',
+                params={'user_login': canal},
+                headers={'Client-ID': TWITCH_CLIENT_ID, 'Authorization': f'Bearer {token}'},
+                timeout=aiohttp.ClientTimeout(total=15),
+            ) as resposta:
+                status = resposta.status
+                if status == 200:
+                    dados = await resposta.json(content_type=None)
+                    if not isinstance(dados, dict) or not isinstance(dados.get('data'), list):
+                        logger.warning('⚠️ Twitch %s: resposta inesperada do Helix', canal)
+                        return None
+                    return dados
+
+                if status != 401:
+                    logger.warning('⚠️ Twitch %s: HTTP %s (estado da live preservado)', canal, status)
+                    return None
+
+            if tentativa == 0:
+                logger.warning('⚠️ Twitch retornou HTTP 401; renovando token e repetindo a consulta')
+                novo = await obter_token_twitch(forcar_renovacao=True, token_rejeitado=token)
+                if not novo:
+                    return None
+                token = novo
+                continue
+
+            # Um 401 no token recém-emitido aponta para credenciais ou permissões:
+            # não consultar todos os canais com o mesmo token inválido.
+            async with _twitch_token_lock:
+                if twitch_token == token:
+                    twitch_token = None
+                    twitch_token_expira = 0
+                    _twitch_autenticacao_tentar_apos = time_module.time() + 120
+            logger.error('❌ Twitch HTTP 401 após renovação; confira Client ID e Client Secret no Railway')
+            return None
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, TypeError) as erro:
+            logger.warning('⚠️ Twitch %s: falha de rede/resposta (%s)', canal, type(erro).__name__)
+            return None
+    return None
+
 # ────────────────────────────────────────────────────────────────────────────────
-# FUNÇÃO: checar_twitch
+# FUNÇÃO: checar_twitch — PATCH 005
 # ────────────────────────────────────────────────────────────────────────────────
 async def checar_twitch(canal):
-    try:
-        token = await obter_token_twitch()
-        if not token:
-            return False, None, None, None
-        headers = {
-            "Client-ID": TWITCH_CLIENT_ID,
-            "Authorization": f"Bearer {token}"
-        }
-        url = f"https://api.twitch.tv/helix/streams?user_login={canal}"
-        async with http_session.get(url, headers=headers, timeout=10) as r:
-            if r.status != 200:
-                return False, None, None, None
-            data = await r.json()
-            if data.get("data"):
-                info = data["data"][0]
-                thumbnail = info["thumbnail_url"].replace("{width}", "1280").replace("{height}", "720")
-                return True, info.get("title"), info.get("game_name"), thumbnail
+    """Retorna (True/False/None, título, jogo, imagem), preservando erros de API."""
+    dados = await consultar_twitch_helix(canal)
+    if dados is None:
+        return None, None, None, None
+    streams = dados.get('data', [])
+    if not streams:
         return False, None, None, None
-    except Exception as e:
-        logger.error(f"Erro Twitch API para {canal}: {e}")
-        return False, None, None, None
+    live = streams[0]
+    imagem = (live.get('thumbnail_url') or '').replace('{width}', '1280').replace('{height}', '720')
+    return True, live.get('title'), live.get('game_name'), imagem
 
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: divulgar_live
@@ -31902,6 +31979,9 @@ async def testar_live_cmd(ctx, plataforma: str = None, canal: str = None):
     else:
         await ctx.send("❌ Plataforma inválida! Use: `twitch` apenas para testes automáticos")
         return
+    if ao_vivo is None:
+        await ctx.send('⚠️ Não foi possível consultar a Twitch agora (autenticação ou conexão). O estado da live foi preservado.')
+        return
     if ao_vivo:
         embed = discord.Embed(title=f"✅ ESTÁ AO VIVO! ({plataforma.upper()})", color=0x2ecc71)
         embed.add_field(name="Canal", value=canal, inline=True)
@@ -35099,7 +35179,7 @@ async def on_ready():
     bot.inicializando = False
 
     logger.info("=" * 50)
-    logger.info("✅ BOT ONLINE - %s (PATCH 004)", VERSAO_BOT)
+    logger.info("✅ BOT ONLINE - %s (%s)", VERSAO_BOT, PATCH_ATUAL)
     logger.info("=" * 50)
 
 # ────────────────────────────────────────────────────────────────────────────────
