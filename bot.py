@@ -1,5 +1,5 @@
 #════════════════════════════════════════════════════════════════════════════════
-# ║  BOT VDR V8.1.0 — PATCH 001-A/F COMPLETO E ORGANIZADO                                      ║
+# ║  BOT VDR V8.7.0 — PATCH 007 COMPLETO E ORGANIZADO                                      ║
 # ║  Vida Rasa 442 • Sistema de Gerenciamento                                  ║
 # ════════════════════════════════════════════════════════════════════════════════
 # ║  01. Configurações Globais                                                 ║
@@ -96,8 +96,8 @@ bot = commands.Bot(command_prefix="!", intents=discord.Intents.all())
 # ────────────────────────────────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO, handlers=[logging.StreamHandler(sys.stdout)])
 logger = logging.getLogger('VDR_BOT_V8')
-VERSAO_BOT = 'V8.6.0'  # PATCH 006 — sexta-feira e relatórios de metas
-PATCH_ATUAL = 'PATCH 006'
+VERSAO_BOT = 'V8.7.0'  # PATCH 007 — comprovantes por venda ou lote
+PATCH_ATUAL = 'PATCH 007'
 
 # ────────────────────────────────────────────────────────────────────────────────
 # 1.2 — TOKENS E VARIÁVEIS DE AMBIENTE
@@ -11590,7 +11590,10 @@ async def restaurar_transferencias_finalizadas():
 # FUNÇÃO: preparar_transferencias_v840
 # ───────────────────────────────────────────────────────────────────────────────
 async def preparar_transferencias_v840():
-    """Migração aditiva e conservadora: pagamentos anteriores NÃO geram cobrança nova."""
+    """Migração aditiva: mantém os históricos e recupera exclusões pendentes.
+
+    O sistema não cria dívidas para pagamentos anteriores ao PATCH 004.
+    """
     pool = await get_pool()
     if pool is None:
         return False
@@ -11656,8 +11659,18 @@ async def preparar_transferencias_v840():
                     CREATE INDEX IF NOT EXISTS idx_repasses_usuario_v840
                     ON vendas_repasses_v840(recebido_por, situacao, criado_em)
                 ''')
-                # Legado: apenas observa o saldo histórico. Jamais insere cobrança
-                # do passado sem identificar se o dinheiro já foi transferido fora do bot.
+                # Exclusão independente da conciliação: se Discord falhar, próxima
+                # varredura tenta apagar o print original, sem mexer no caixa.
+                await conn.execute('''
+                    CREATE TABLE IF NOT EXISTS vendas_prints_exclusao_v870 (
+                        mensagem_id VARCHAR(30) PRIMARY KEY,
+                        canal_id VARCHAR(30) NOT NULL,
+                        lote_id BIGINT NOT NULL REFERENCES vendas_transferencias_lotes_v840(id),
+                        excluido BOOLEAN NOT NULL DEFAULT FALSE,
+                        tentativas INTEGER NOT NULL DEFAULT 0,
+                        atualizado_em TIMESTAMP DEFAULT NOW()
+                    )
+                ''')
                 await conn.execute('''
                     INSERT INTO vendas_repasses_v840 (
                         entrega_id, numero_parcela, pedido_numero, recebido_por,
@@ -11670,23 +11683,21 @@ async def preparar_transferencias_v840():
                     WHERE e.pago = true AND COALESCE(e.cancelado,false)=false
                     ON CONFLICT (entrega_id,numero_parcela) DO NOTHING
                 ''')
-                # Após falha do processo, nenhuma imagem é apagada prematuramente.
                 await conn.execute('''
                     UPDATE vendas_transferencias_solicitacoes_v840
-                       SET situacao='expirada'
-                     WHERE situacao IN ('aguardando_print','processando')
-                       AND expira_em < NOW()
+                    SET situacao='expirada'
+                    WHERE situacao IN ('aguardando_print','processando')
+                      AND expira_em < NOW()
                 ''')
                 await conn.execute('''
                     UPDATE vendas_transferencias_solicitacoes_v840
-                       SET situacao='aguardando_print'
-                     WHERE situacao='processando'
-                       AND mensagem_origem IS NULL
-                       AND criada_em < NOW() - INTERVAL '15 minutes'
+                    SET situacao='aguardando_print'
+                    WHERE situacao='processando' AND mensagem_origem IS NULL
+                      AND criada_em < NOW() - INTERVAL '15 minutes'
                 ''')
         return True
     except Exception:
-        logger.exception('❌ PATCH 004: falha nas tabelas de repasses')
+        logger.exception('❌ PATCH 007: falha ao preparar repasses e exclusões')
         return False
 
 
@@ -11960,12 +11971,12 @@ async def enviar_painel_transferencias_v840():
             '2️⃣ Clique em **Registrar transferência** e marque os pedidos/parcelas.\n'
             '3️⃣ Informe quanto transferiu (pode ser parcial).\n'
             '4️⃣ Envie a **imagem do comprovante neste canal**, após a solicitação do bot.\n'
-            '5️⃣ O bot arquiva a imagem em Finalizados e baixa somente os valores transferidos.\n\n'
+            '5️⃣ Uma venda: imagem no card final; várias: um card coletivo.\n\n'
             '👑 Recebimentos confirmados diretamente pelo **cargo 01** ficam dispensados.\n'
             '⚠️ Use **Cancelar envio de print** se preparar uma transferência errada.\n'
             '🔒 Transferência **não credita o caixa outra vez**.'),
         color=0x2ECC71, timestamp=agora())
-    embed.set_footer(text='VDR442 • PATCH 004 / V8.4.0')
+    embed.set_footer(text='VDR442 • PATCH 007 / V8.7.0')
     try:
         await enviar_ou_atualizar_painel('central_transferencias_v840', CANAL_TRANSFERENCIAS_ID,
                                         embed, CentralTransferenciasViewV840())
@@ -11979,7 +11990,11 @@ async def enviar_painel_transferencias_v840():
 # FUNÇÃO: anexar_repasses_ao_card_v840
 # ───────────────────────────────────────────────────────────────────────────────
 async def anexar_repasses_ao_card_v840(entrega_id, numero_parcela):
-    """Atualiza o card existente; o comprovante permanece arquivado no Discord."""
+    """Atualiza o resumo financeiro sem duplicar comprovantes de lote agrupado.
+
+    Lote individual: imagem já anexada no próprio card original.
+    Lote agrupado: card original mostra apenas referência ao lote coletivo.
+    """
     pool = await get_pool()
     if pool is None:
         return False
@@ -11990,7 +12005,9 @@ async def anexar_repasses_ao_card_v840(entrega_id, numero_parcela):
             WHERE entrega_id=$1 AND numero_parcela=$2
         ''', int(entrega_id), int(numero_parcela))
         ultimo = await conn.fetchrow('''
-            SELECT l.comprovante_url, l.id
+            SELECT l.comprovante_url, l.id, l.mensagem_arquivo,
+                   (SELECT COUNT(*) FROM vendas_transferencias_itens_v840 x
+                    WHERE x.lote_id=l.id) AS qtde_itens
             FROM vendas_transferencias_itens_v840 i
             JOIN vendas_transferencias_lotes_v840 l ON l.id=i.lote_id
             WHERE i.entrega_id=$1 AND i.numero_parcela=$2
@@ -12006,17 +12023,27 @@ async def anexar_repasses_ao_card_v840(entrega_id, numero_parcela):
         if not msg.embeds:
             return False
         embed = msg.embeds[0].copy()
-        status = str(row['situacao'])
-        restante = int(row['valor_total']) - int(row['valor_repassado'])
-        texto = ('👑 Dispensado — recebido diretamente pelo 01' if status == 'dispensado'
-                 else '📚 Histórico anterior à central (sem cobrança automática)' if status == 'legado_sem_cobranca'
-                 else f"Transferido: {formatar_valor_repasses_v840(row['valor_repassado'])}\n"
-                      f"Restante: {formatar_valor_repasses_v840(restante)}\n"
-                      f"Situação: {'✅ Quitado' if status == 'quitado' else '⏳ Aguardando repasse'}")
+        situacao = str(row['situacao'])
+        restante = max(0, int(row['valor_total']) - int(row['valor_repassado']))
+        if situacao == 'dispensado':
+            texto = '👑 Dispensado — recebido diretamente pelo 01'
+        elif situacao == 'legado_sem_cobranca':
+            texto = '📚 Histórico anterior à central (sem cobrança automática)'
+        else:
+            texto = (f"Transferido: {formatar_valor_repasses_v840(row['valor_repassado'])}\n"
+                     f"Restante: {formatar_valor_repasses_v840(restante)}\n"
+                     f"Situação: {'✅ Quitado' if situacao == 'quitado' else '⏳ Repasse parcial/pendente'}")
         if ultimo:
-            texto += f"\n🧾 Comprovante mais recente: lote #{ultimo['id']}"
-            if ultimo['comprovante_url']:
-                embed.set_image(url=ultimo['comprovante_url'])
+            quantidade = int(ultimo['qtde_itens'])
+            if quantidade == 1:
+                texto += f"\n📸 Comprovante individual: lote #{ultimo['id']} (neste card)"
+                # Não reconfigurar imagem: attachment:// é administrado no próprio
+                # card; URL externa legada não deve ser recriada em lote separado.
+            else:
+                texto += f"\n🏦 Comprovante coletivo: lote #{ultimo['id']} ({quantidade} parcelas)"
+                # Nunca cola a imagem de um lote coletivo em todas as vendas.
+                if ultimo['comprovante_url'] and embed.image and embed.image.url == ultimo['comprovante_url']:
+                    embed.set_image(url=None)
         indice = next((i for i, f in enumerate(embed.fields)
                        if f.name == '🏦 REPASSE À FACÇÃO'), None)
         if indice is None:
@@ -12029,9 +12056,9 @@ async def anexar_repasses_ao_card_v840(entrega_id, numero_parcela):
         await msg.edit(embed=embed, view=None)
         return True
     except discord.NotFound:
-        logger.warning('⚠️ Card finalizado não encontrado para repasse: %s', row['mensagem_finalizado'])
+        logger.warning('⚠️ Card finalizado não encontrado: %s', row['mensagem_finalizado'])
     except Exception:
-        logger.exception('❌ Erro ao atualizar card finalizado do repasse %s/%s', entrega_id, numero_parcela)
+        logger.exception('❌ Erro atualizando card do repasse %s/%s', entrega_id, numero_parcela)
     return False
 
 
@@ -12039,10 +12066,13 @@ async def anexar_repasses_ao_card_v840(entrega_id, numero_parcela):
 # FUNÇÃO: processar_print_transferencia_v840
 # ───────────────────────────────────────────────────────────────────────────────
 async def processar_print_transferencia_v840(message: discord.Message):
-    """Recebe somente print solicitado, arquiva antes de apagar e lança lote idempotente."""
+    """Concilia repasses com apenas UMA mensagem de comprovante por operação.
+
+    1 parcela: anexa no card finalizado existente, sem postar outro card.
+    2+ parcelas: um novo card de lote e nenhuma imagem nos cards individuais.
+    Print original é apagado só depois da conciliação confirmada no banco.
+    """
     if message.guild is None or message.channel.id != CANAL_TRANSFERENCIAS_ID:
-        return False
-    if not message.attachments:
         return False
     anexo = next((a for a in message.attachments if
                   (a.content_type or '').lower().startswith('image/') or
@@ -12055,7 +12085,6 @@ async def processar_print_transferencia_v840(message: discord.Message):
     usuario = str(message.author.id)
     async with pool.acquire() as conn:
         async with conn.transaction():
-            # Adquire uma única solicitação por usuário (atualização atômica).
             pedido = await conn.fetchrow('''
                 UPDATE vendas_transferencias_solicitacoes_v840
                    SET situacao='processando', mensagem_origem=$2
@@ -12069,157 +12098,291 @@ async def processar_print_transferencia_v840(message: discord.Message):
             ''', usuario, str(message.id))
     if not pedido:
         return False
-    arquivo = None
+
+    destino = bot.get_channel(CANAL_PEDIDOS_FINALIZADOS_ID)
+    msg_arquivo = None
+    card_anterior = None
+    arquivo_ja_publicado = False
+    gravou_banco = False
+    lote = None
     try:
-        destino = bot.get_channel(CANAL_PEDIDOS_FINALIZADOS_ID)
         if destino is None:
-            raise RuntimeError('Canal Finalizados indisponível; print original preservado.')
-        # Copia o arquivo para mensagem controlada pelo bot ANTES de apagar original.
-        arquivo = await anexo.to_file()
-        embed = discord.Embed(
-            title=f'🏦 COMPROVANTE DE TRANSFERÊNCIA — LOTE #{pedido["id"]}',
-            description=(f'👤 Transferido por: {message.author.mention}\n'
-                         f'💰 Valor: **{formatar_valor_repasses_v840(pedido["valor"])}**\n'
-                         '📋 Pedidos e parcelas detalhados no registro do lote.\n'
-                         '⚠️ Arquivo preservado para auditoria.'), color=0x2ECC71,
-            timestamp=agora())
-        msg_arquivo = await destino.send(embed=embed, file=arquivo)
-        if not msg_arquivo.attachments:
-            raise RuntimeError('Discord não confirmou o arquivo arquivado.')
-        url = msg_arquivo.attachments[0].url
+            raise RuntimeError('Canal Pedidos Finalizados indisponível.')
+        # Não processar uma operação que não poderá limpar o print depois.
+        me = message.guild.me
+        if me is None or not message.channel.permissions_for(me).manage_messages:
+            raise RuntimeError('Bot sem permissão Gerenciar Mensagens na Central de Transferências.')
+
         selecao = pedido['selecao']
         if isinstance(selecao, str):
             selecao = json.loads(selecao)
         chaves = [(int(e), int(p)) for e, p in selecao]
-        if not chaves:
-            raise ValueError('Solicitação sem parcelas selecionadas.')
-        lancamentos = []
+        if not chaves or len(set(chaves)) != len(chaves):
+            raise ValueError('Seleção de parcelas vazia ou duplicada.')
+
+        # Prepara a alocação estimada antes da publicação da imagem.
+        # Uma segunda conferência com FOR UPDATE é feita na transação final.
+        async def calcular_lancamentos(conn, bloquear=False):
+            faltando = int(pedido['valor'])
+            lancamentos = []
+            for entrega, parcela in chaves:
+                row = await conn.fetchrow('''
+                    SELECT pedido_numero, valor_total, valor_repassado, mensagem_finalizado
+                    FROM vendas_repasses_v840
+                    WHERE entrega_id=$1 AND numero_parcela=$2
+                      AND recebido_por=$3 AND situacao IN ('pendente','parcial')
+                ''' + (' FOR UPDATE' if bloquear else ''), entrega, parcela, usuario)
+                if not row:
+                    continue
+                livre = int(row['valor_total']) - int(row['valor_repassado'])
+                valor_alocado = min(livre, faltando)
+                if valor_alocado <= 0:
+                    continue
+                lancamentos.append((entrega, parcela, int(row['pedido_numero']),
+                                    valor_alocado, row['mensagem_finalizado']))
+                faltando -= valor_alocado
+                if faltando == 0:
+                    break
+            if faltando:
+                raise ValueError('Saldo das parcelas mudou. Confira seus pagamentos antes de reenviar.')
+            return lancamentos
+
+        async with pool.acquire() as conn:
+            preliminar = await calcular_lancamentos(conn)
+            if len(preliminar) > 1:
+                detalhes = []
+                for entrega, parcela, numero, valor, _ in preliminar:
+                    org = await conn.fetchval('''
+                        SELECT COALESCE(
+                            (SELECT organizacao FROM entregas_parceladas
+                             WHERE id=$1 LIMIT 1),
+                            (SELECT organizacao FROM entregas_parceladas
+                             WHERE pedido_original=$2 LIMIT 1),
+                            'Não informada')
+                    ''', entrega, numero)
+                    detalhes.append((numero, parcela, str(org), valor))
+            else:
+                detalhes = []
+
+        extensao = '.png'
+        original = anexo.filename.lower()
+        if original.endswith('.jpg') or original.endswith('.jpeg'):
+            extensao = '.jpg'
+        elif original.endswith('.webp'):
+            extensao = '.webp'
+        nome_arquivo = f'vdr442_repasse_{pedido["id"]}_{message.id}{extensao}'
+        arquivo = await anexo.to_file(filename=nome_arquivo)
+
+        if len(preliminar) == 1:
+            chave = preliminar[0]
+            if not chave[4]:
+                raise RuntimeError('Card finalizado ainda não foi localizado. Print mantido para segurança.')
+            msg_arquivo = await destino.fetch_message(int(chave[4]))
+            if not msg_arquivo.embeds:
+                raise RuntimeError('Card finalizado sem embed. Print mantido.')
+            card_anterior = msg_arquivo.embeds[0].copy()
+            atualizado = card_anterior.copy()
+            atualizado.set_image(url=f'attachment://{nome_arquivo}')
+            # Preserva os anexos do mesmo card de transferências parciais.
+            msg_arquivo = await msg_arquivo.edit(
+                embed=atualizado, attachments=[*msg_arquivo.attachments, arquivo])
+            arquivo_ja_publicado = True
+            anexo_salvo = next((a for a in msg_arquivo.attachments
+                                if a.filename == nome_arquivo), None)
+            if anexo_salvo is None:
+                raise RuntimeError('Discord não confirmou o anexo do card individual.')
+            url = anexo_salvo.url
+        else:
+            resumo = '\n'.join(
+                f'• **Pedido #{n} / parcela {p}** — {org}: {formatar_valor_repasses_v840(v)}'
+                for n, p, org, v in detalhes)
+            embed = discord.Embed(
+                title='🏦 TRANSFERÊNCIA DE VÁRIAS VENDAS',
+                description=(f'👤 **Transferido por:** {message.author.mention}\n'
+                             f'💰 **Valor transferido:** {formatar_valor_repasses_v840(pedido["valor"])}\n'
+                             f'📦 **Vendas incluídas:** {len(preliminar)}\n\n'
+                             f'**ORGANIZAÇÕES E VALORES**\n{resumo[:3200]}'),
+                color=0x2ECC71, timestamp=agora())
+            embed.set_image(url=f'attachment://{nome_arquivo}')
+            msg_arquivo = await destino.send(embed=embed, file=arquivo)
+            arquivo_ja_publicado = True
+            anexo_salvo = next((a for a in msg_arquivo.attachments
+                                if a.filename == nome_arquivo), None)
+            if anexo_salvo is None:
+                raise RuntimeError('Discord não confirmou o anexo do lote coletivo.')
+            url = anexo_salvo.url
+
         async with pool.acquire() as conn:
             async with conn.transaction():
                 solicitacao = await conn.fetchrow('''
-                    SELECT id, usuario_id, situacao, mensagem_origem
+                    SELECT id, situacao, mensagem_origem
                     FROM vendas_transferencias_solicitacoes_v840
                     WHERE id=$1 FOR UPDATE
                 ''', pedido['id'])
                 if (not solicitacao or solicitacao['situacao'] != 'processando'
                         or solicitacao['mensagem_origem'] != str(message.id)):
-                    raise RuntimeError('Solicitação alterada; nenhum valor foi baixado.')
-                faltando = int(pedido['valor'])
-                for entrega, parcela in chaves:
-                    row = await conn.fetchrow('''
-                        SELECT pedido_numero, valor_total, valor_repassado
-                        FROM vendas_repasses_v840
-                        WHERE entrega_id=$1 AND numero_parcela=$2
-                          AND recebido_por=$3 AND situacao IN ('pendente','parcial')
-                        FOR UPDATE
-                    ''', entrega, parcela, usuario)
-                    if not row:
-                        continue
-                    livre = int(row['valor_total']) - int(row['valor_repassado'])
-                    alocar = min(livre, faltando)
-                    if alocar <= 0:
-                        continue
-                    lancamentos.append((entrega, parcela, int(row['pedido_numero']), alocar))
-                    faltando -= alocar
-                    if faltando == 0:
-                        break
-                if faltando:
-                    raise ValueError('O saldo das parcelas mudou; comprovante guardado, mas baixa bloqueada para auditoria.')
+                    raise RuntimeError('Solicitação foi modificada, sem baixa no banco.')
+                lancamentos = await calcular_lancamentos(conn, bloquear=True)
+                if [(e,p,v) for e,p,_,v,_ in lancamentos] != [
+                        (e,p,v) for e,p,_,v,_ in preliminar]:
+                    raise RuntimeError('Saldos mudaram durante o envio. Sem baixa; print preservado.')
                 lote = await conn.fetchval('''
                     INSERT INTO vendas_transferencias_lotes_v840 (
-                        solicitado_por, valor, mensagem_origem, mensagem_arquivo,
-                        comprovante_url
+                        solicitado_por, valor, mensagem_origem, mensagem_arquivo, comprovante_url
                     ) VALUES ($1,$2,$3,$4,$5) RETURNING id
                 ''', usuario, int(pedido['valor']), str(message.id), str(msg_arquivo.id), url)
-                for entrega, parcela, numero_pedido, alocar in lancamentos:
+                for entrega, parcela, numero, valor, _ in lancamentos:
                     await conn.execute('''
                         INSERT INTO vendas_transferencias_itens_v840 (
                             lote_id, entrega_id, numero_parcela, valor
                         ) VALUES ($1,$2,$3,$4)
-                    ''', lote, entrega, parcela, alocar)
+                    ''', lote, entrega, parcela, valor)
                     await conn.execute('''
                         UPDATE vendas_repasses_v840
-                        SET valor_repassado=valor_repassado+$3,
-                            situacao=CASE WHEN valor_repassado+$3>=valor_total
-                                THEN 'quitado' ELSE 'parcial' END,
-                            atualizado_em=NOW()
-                        WHERE entrega_id=$1 AND numero_parcela=$2
-                    ''', entrega, parcela, alocar)
+                           SET valor_repassado=valor_repassado+$3,
+                               situacao=CASE WHEN valor_repassado+$3>=valor_total
+                                   THEN 'quitado' ELSE 'parcial' END,
+                               atualizado_em=NOW()
+                         WHERE entrega_id=$1 AND numero_parcela=$2
+                    ''', entrega, parcela, valor)
                 await conn.execute('''
                     UPDATE vendas_transferencias_solicitacoes_v840
-                    SET situacao='concluida' WHERE id=$1
+                       SET situacao='concluida' WHERE id=$1
                 ''', pedido['id'])
-        # O comprovante e o lote financeiro estão seguros: pode apagar o original.
-        try:
-            await message.delete()
-        except discord.Forbidden:
-            logger.warning('⚠️ Sem Gerenciar Mensagens no canal de transferências')
-        except discord.HTTPException:
-            logger.exception('⚠️ Falha apagando print original do lote %s', lote)
-        for entrega, parcela, _, _ in lancamentos:
+                await conn.execute('''
+                    INSERT INTO vendas_prints_exclusao_v870 (mensagem_id,canal_id,lote_id)
+                    VALUES ($1,$2,$3) ON CONFLICT (mensagem_id) DO NOTHING
+                ''', str(message.id), str(message.channel.id), lote)
+        gravou_banco = True
+
+        if len(lancamentos) > 1:
+            try:
+                embed = msg_arquivo.embeds[0].copy()
+                embed.title = f'🏦 COMPROVANTE DE TRANSFERÊNCIA — LOTE #{lote}'
+                await msg_arquivo.edit(embed=embed)
+            except discord.HTTPException:
+                logger.warning('⚠️ Lote %s criado; título será corrigido depois', lote)
+        for entrega, parcela, _, _, _ in lancamentos:
             await anexar_repasses_ao_card_v840(entrega, parcela)
-        descricao = '\n'.join(
-            f"• Pedido #{n} / parcela {p}: {formatar_valor_repasses_v840(v)}"
-            for _, p, n, v in lancamentos)
-        try:
-            atualizado = msg_arquivo.embeds[0].copy()
-            atualizado.description += '\n\n**✅ ITENS CONCILIADOS:**\n' + descricao[:1400]
-            atualizado.set_image(url=url)
-            await msg_arquivo.edit(embed=atualizado)
-        except Exception:
-            logger.exception('⚠️ Comprovante arquivado; falha apenas visual no lote %s', lote)
+        await limpar_prints_transferencias_v870(limite=10, mensagem_especifica=str(message.id))
         try:
             await message.channel.send(
-                f'✅ {message.author.mention}, transferência **#{lote}** registrada: '
-                f'**{formatar_valor_repasses_v840(pedido["valor"])}**. '
-                'O comprovante está arquivado em Pedidos Finalizados.',
-                delete_after=35)
+                f'✅ {message.author.mention}, transferência **#{lote}** confirmada '
+                f'({len(lancamentos)} pedido(s)/parcela(s)).', delete_after=25)
         except discord.HTTPException:
-            logger.warning('⚠️ Lote %s confirmado, falha apenas na mensagem de retorno', lote)
+            pass
         return True
     except Exception as erro:
-        logger.exception('❌ Falha no print de transferência de %s', usuario)
-        # Nunca informar falha financeira se o lote já foi gravado no banco.
-        try:
-            async with pool.acquire() as conn:
-                status_atual = await conn.fetchval('''
-                    SELECT situacao FROM vendas_transferencias_solicitacoes_v840
-                    WHERE id=$1
-                ''', pedido['id'])
-            if status_atual == 'concluida':
-                logger.warning('⚠️ Repasse concluído; falha apenas após commit na etapa visual')
-                return True
-        except Exception:
-            logger.exception('⚠️ Não foi possível verificar resultado do lote')
-        # Não faz baixa parcial: transação reverte todas as parcelas juntas.
+        logger.exception('❌ PATCH 007: problema com comprovante do usuário %s', usuario)
+        if gravou_banco:
+            # Nunca desfazer financeiro após COMMIT; exclusão segue pendente no banco.
+            return True
+        if arquivo_ja_publicado and msg_arquivo:
+            try:
+                if card_anterior is not None:
+                    # Falha antes do COMMIT: restaura embed e anexos anteriores.
+                    antigos = [a for a in msg_arquivo.attachments
+                               if not a.filename.startswith(f'vdr442_repasse_{pedido["id"]}_')]
+                    await msg_arquivo.edit(embed=card_anterior, attachments=antigos)
+                else:
+                    await msg_arquivo.delete()
+            except Exception:
+                logger.exception('⚠️ Impossível desfazer apresentação do comprovante; confira o card')
         try:
             async with pool.acquire() as conn:
                 await conn.execute('''
                     UPDATE vendas_transferencias_solicitacoes_v840
-                       SET situacao='aguardando_print', mensagem_origem=NULL
-                     WHERE id=$1 AND situacao='processando'
+                    SET situacao='aguardando_print', mensagem_origem=NULL
+                    WHERE id=$1 AND situacao='processando'
                 ''', pedido['id'])
         except Exception:
-            logger.exception('❌ Falha liberando solicitação para nova tentativa')
+            logger.exception('⚠️ Falha liberando solicitação após erro')
         try:
-            await message.reply('⚠️ Comprovante NÃO conciliado. Seu print foi preservado. '
-                                'Avise a gerência e consulte os logs antes de reenviar.')
-        except Exception:
+            await message.reply('⚠️ Transferência não concluída. O print original foi preservado. '
+                                'Confira a permissão Gerenciar Mensagens e tente novamente.')
+        except discord.HTTPException:
             pass
         return True
+
+
+# ───────────────────────────────────────────────────────────────────────────────
+# FUNÇÃO: limpar_prints_transferencias_v870
+# PATCH 007 — recuperação segura de exclusões do canal de transferências
+# ───────────────────────────────────────────────────────────────────────────────
+async def limpar_prints_transferencias_v870(limite=40, mensagem_especifica=None):
+    """Apaga SOMENTE prints de repasses já concluídos e arquivados no banco.
+
+    Não mexe em mensagens manuais nem em comprovantes sem histórico de conciliação.
+    """
+    pool = await get_pool()
+    if pool is None:
+        return 0
+    async with pool.acquire() as conn:
+        rows = await conn.fetch('''
+            SELECT p.mensagem_id, p.canal_id, p.lote_id
+            FROM vendas_prints_exclusao_v870 p
+            JOIN vendas_transferencias_lotes_v840 l ON l.id=p.lote_id
+            WHERE p.excluido=FALSE AND l.mensagem_arquivo IS NOT NULL
+              AND ($1::VARCHAR IS NULL OR p.mensagem_id=$1)
+            ORDER BY p.atualizado_em ASC LIMIT $2
+        ''', mensagem_especifica, int(limite))
+    removidos = 0
+    for row in rows:
+        canal = bot.get_channel(int(row['canal_id']))
+        if canal is None:
+            continue
+        sucesso = False
+        try:
+            original = await canal.fetch_message(int(row['mensagem_id']))
+            await original.delete()
+            sucesso = True
+        except discord.NotFound:
+            sucesso = True
+        except discord.Forbidden:
+            logger.warning('⚠️ Sem permissão para apagar print %s no canal %s',
+                           row['mensagem_id'], row['canal_id'])
+        except discord.HTTPException:
+            logger.warning('⚠️ Discord indisponível ao excluir print %s', row['mensagem_id'])
+        async with pool.acquire() as conn:
+            await conn.execute('''
+                UPDATE vendas_prints_exclusao_v870
+                   SET tentativas=tentativas+1, excluido=CASE WHEN $2 THEN TRUE ELSE excluido END,
+                       atualizado_em=NOW()
+                 WHERE mensagem_id=$1
+            ''', row['mensagem_id'], sucesso)
+        if sucesso:
+            removidos += 1
+    return removidos
+
+
+# ───────────────────────────────────────────────────────────────────────────────
+# TASK: limpar_prints_transferencias_v870_loop
+# PATCH 007 — limpeza recuperável após reinicialização do Railway
+# ───────────────────────────────────────────────────────────────────────────────
+@tasks.loop(minutes=5)
+async def limpar_prints_transferencias_v870_loop():
+    await limpar_prints_transferencias_v870(limite=40)
+
+
+# ───────────────────────────────────────────────────────────────────────────────
+# MÉTODO: before_limpeza_prints_transferencias_v870
+# PATCH 007 — aguarda conexão do Discord
+# ───────────────────────────────────────────────────────────────────────────────
+@limpar_prints_transferencias_v870_loop.before_loop
+async def before_limpeza_prints_transferencias_v870():
+    await bot.wait_until_ready()
 
 
 # ───────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: restaurar_central_transferencias_v840
 # ───────────────────────────────────────────────────────────────────────────────
 async def restaurar_central_transferencias_v840():
-    """Restaura painel, solicitações e cards que precisam refletir repasses."""
+    """Reativa a Central, sincroniza cards e limpa os prints já arquivados."""
     if not await preparar_transferencias_v840():
         return False
     try:
         bot.add_view(CentralTransferenciasViewV840())
     except ValueError:
-        # A View já pode ter sido registrada no on_ready.
         pass
     ok = await enviar_painel_transferencias_v840()
     pool = await get_pool()
@@ -12237,6 +12400,12 @@ async def restaurar_central_transferencias_v840():
                 await anexar_repasses_ao_card_v840(row['entrega_id'], row['numero_parcela'])
             except Exception:
                 logger.exception('⚠️ Repasse pendente de atualização visual: %s', dict(row))
+    try:
+        await limpar_prints_transferencias_v870(limite=100)
+    except Exception:
+        logger.exception('⚠️ Não foi possível concluir limpeza dos prints pendentes')
+    if not limpar_prints_transferencias_v870_loop.is_running():
+        limpar_prints_transferencias_v870_loop.start()
     return ok
 
 # ═══════════════════════════════════════════════════════════════════════════════
