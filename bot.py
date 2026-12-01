@@ -1,5 +1,5 @@
 #════════════════════════════════════════════════════════════════════════════════
-# ║  BOT VDR V8.7.0 — PATCH 007 COMPLETO E ORGANIZADO                                      ║
+# ║  BOT VDR V8.8.0 — PATCH 008 COMPLETO E ORGANIZADO                                      ║
 # ║  Vida Rasa 442 • Sistema de Gerenciamento                                  ║
 # ════════════════════════════════════════════════════════════════════════════════
 # ║  01. Configurações Globais                                                 ║
@@ -96,8 +96,8 @@ bot = commands.Bot(command_prefix="!", intents=discord.Intents.all())
 # ────────────────────────────────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO, handlers=[logging.StreamHandler(sys.stdout)])
 logger = logging.getLogger('VDR_BOT_V8')
-VERSAO_BOT = 'V8.7.0'  # PATCH 007 — comprovantes por venda ou lote
-PATCH_ATUAL = 'PATCH 007'
+VERSAO_BOT = 'V8.8.0'  # PATCH 008 — organização visual dos botões (sem mudança de funções)
+PATCH_ATUAL = 'PATCH 008'
 
 # ────────────────────────────────────────────────────────────────────────────────
 # 1.2 — TOKENS E VARIÁVEIS DE AMBIENTE
@@ -5078,14 +5078,14 @@ class LavagemView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: iniciar
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="🧼 Iniciar Lavagem", style=discord.ButtonStyle.primary, custom_id="lavagem_iniciar", emoji="🧼")
+    @discord.ui.button(label="🧼 Iniciar Lavagem", style=discord.ButtonStyle.primary, custom_id="lavagem_iniciar", emoji="🧼", row=0)
     async def iniciar(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(LavagemModal())
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: configurar_taxa
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="⚙️ Configurar Taxa", style=discord.ButtonStyle.secondary, custom_id="lavagem_config_taxa", emoji="⚙️")
+    @discord.ui.button(label="⚙️ Configurar Taxa", style=discord.ButtonStyle.secondary, custom_id="lavagem_config_taxa", emoji="⚙️", row=0)
     async def configurar_taxa(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not any(r.id in CARGOS_LIDERANCA + CARGOS_GERENCIA for r in interaction.user.roles) and not interaction.user.guild_permissions.administrator:
             await interaction.response.send_message("❌ Apenas a Liderança/ADM podem mudar a taxa.", ephemeral=True); return
@@ -5094,7 +5094,7 @@ class LavagemView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: limpar
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="🧹 Limpar Sala", style=discord.ButtonStyle.danger, custom_id="lavagem_limpar", emoji="🧹")
+    @discord.ui.button(label="🧹 Limpar Sala", style=discord.ButtonStyle.danger, custom_id="lavagem_limpar", emoji="🧹", row=0)
     async def limpar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not pode_gerenciar_lavagem(interaction.user):
             await interaction.response.send_message("❌ Você não tem permissão para limpar a sala!", ephemeral=True)
@@ -5120,7 +5120,7 @@ class LavagemView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: relatorio
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="📊 Gerar Relatório", style=discord.ButtonStyle.success, custom_id="lavagem_relatorio", emoji="📊")
+    @discord.ui.button(label="📊 Gerar Relatório", style=discord.ButtonStyle.success, custom_id="lavagem_relatorio", emoji="📊", row=1)
     async def relatorio(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not pode_gerenciar_lavagem(interaction.user):
             await interaction.response.send_message("❌ Você não tem permissão para gerar relatório!", ephemeral=True)
@@ -5200,7 +5200,7 @@ class LavagemView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: avisar_todos
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="📩 Avisar TODOS no DM", style=discord.ButtonStyle.primary, custom_id="lavagem_dm", emoji="📩")
+    @discord.ui.button(label="📩 Avisar TODOS no DM", style=discord.ButtonStyle.primary, custom_id="lavagem_dm", emoji="📩", row=1)
     async def avisar_todos(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not pode_gerenciar_lavagem(interaction.user):
             await interaction.response.send_message("❌ Você não tem permissão para enviar DMs!", ephemeral=True)
@@ -6046,7 +6046,7 @@ class GerenciarLiveView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: cadastrar
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="📝 Cadastrar/Atualizar Live", style=discord.ButtonStyle.primary, custom_id="cadastrar_live_manual", emoji="📝")
+    @discord.ui.button(label="📝 Cadastrar/Atualizar Live", style=discord.ButtonStyle.primary, custom_id="cadastrar_live_manual", emoji="📝", row=0)
     async def cadastrar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if str(interaction.user.id) != str(self.user_id):
             await interaction.response.send_message("❌ Apenas o dono desta live pode cadastrar/atualizar!", ephemeral=True)
@@ -6056,7 +6056,7 @@ class GerenciarLiveView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: anunciar
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="📢 ANUNCIAR LIVE", style=discord.ButtonStyle.success, custom_id="anunciar_live_manual", emoji="📢")
+    @discord.ui.button(label="📢 ANUNCIAR LIVE", style=discord.ButtonStyle.success, custom_id="anunciar_live_manual", emoji="📢", row=0)
     async def anunciar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if str(interaction.user.id) != str(self.user_id):
             await interaction.response.send_message("❌ Apenas o dono desta live pode anunciar!", ephemeral=True)
@@ -6121,7 +6121,7 @@ class GerenciarLiveView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: cancelar
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="❌ Cancelar Live", style=discord.ButtonStyle.danger, custom_id="cancelar_live_manual", emoji="❌")
+    @discord.ui.button(label="❌ Cancelar Live", style=discord.ButtonStyle.danger, custom_id="cancelar_live_manual", emoji="❌", row=0)
     async def cancelar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if str(interaction.user.id) != str(self.user_id):
             await interaction.response.send_message("❌ Apenas o dono desta live pode cancelar!", ephemeral=True)
@@ -6594,7 +6594,7 @@ class PainelLivesUnicoView(discord.ui.View):
         label="🎥 Cadastrar Twitch/Kick",
         style=discord.ButtonStyle.primary,
         custom_id="cadastrar_twitch",
-        emoji="🎥"
+        emoji="🎥", row=0
     )
     async def cadastrar_twitch(
         self,
@@ -6612,7 +6612,7 @@ class PainelLivesUnicoView(discord.ui.View):
         label="📢 Publicar Live",
         style=discord.ButtonStyle.success,
         custom_id="publicar_live",
-        emoji="📢"
+        emoji="📢", row=0
     )
     async def publicar_live(
         self,
@@ -6633,7 +6633,7 @@ class PainelLivesUnicoView(discord.ui.View):
         label="🎥 Minha Live",
         style=discord.ButtonStyle.primary,
         custom_id="minha_live_manual",
-        emoji="🎥"
+        emoji="🎥", row=1
     )
     async def minha_live(
         self,
@@ -7510,7 +7510,7 @@ class BauUnificadoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: zerar_bau
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="🗑️ Zerar Baú", style=discord.ButtonStyle.danger, custom_id="bau_zerar_btn", emoji="🗑️", row=1)
+    @discord.ui.button(label="🗑️ Zerar Baú", style=discord.ButtonStyle.danger, custom_id="bau_zerar_btn", emoji="🗑️", row=0)
     async def zerar_bau(self, interaction: discord.Interaction, button: discord.ui.Button):
         # VERIFICAÇÃO DE PERMISSÃO: Apenas o 01 ou ADM do Discord
         is_admin = interaction.user.guild_permissions.administrator
@@ -8659,7 +8659,7 @@ class AcaoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: participar
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="✅ Participar", style=discord.ButtonStyle.success, custom_id="acao_participar", emoji="✅")
+    @discord.ui.button(label="✅ Participar", style=discord.ButtonStyle.success, custom_id="acao_participar", emoji="✅", row=0)
     async def participar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not any(role.id in CARGOS_PERMITIDOS_ESCALACAO for role in interaction.user.roles):
             await interaction.response.send_message("❌ Você não tem permissão para participar de ações!", ephemeral=True)
@@ -8686,7 +8686,7 @@ class AcaoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: sair
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="❌ Sair", style=discord.ButtonStyle.danger, custom_id="acao_sair", emoji="❌")
+    @discord.ui.button(label="❌ Sair", style=discord.ButtonStyle.danger, custom_id="acao_sair", emoji="❌", row=0)
     async def sair(self, interaction: discord.Interaction, button: discord.ui.Button):
         pool = await get_pool()
         if not pool:
@@ -8710,7 +8710,7 @@ class AcaoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: cancelar_acao
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="🚫 Cancelar Ação", style=discord.ButtonStyle.danger, custom_id="acao_cancelar", emoji="🚫")
+    @discord.ui.button(label="🚫 Cancelar Ação", style=discord.ButtonStyle.danger, custom_id="acao_cancelar", emoji="🚫", row=1)
     async def cancelar_acao(self, interaction: discord.Interaction, button: discord.ui.Button):
         is_criador = interaction.user.id == self.criador_id
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID] for r in interaction.user.roles)
@@ -8751,7 +8751,7 @@ class AcaoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: concluir
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="📤 Concluir Escalação", style=discord.ButtonStyle.primary, custom_id="acao_concluir", emoji="📤")
+    @discord.ui.button(label="📤 Concluir Escalação", style=discord.ButtonStyle.primary, custom_id="acao_concluir", emoji="📤", row=1)
     async def concluir(self, interaction: discord.Interaction, button: discord.ui.Button):
         is_criador = interaction.user.id == self.criador_id
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID] for r in interaction.user.roles)
@@ -9065,7 +9065,7 @@ class RelatorioAcaoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: ganhou
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="🏆 Ganhou", style=discord.ButtonStyle.success, custom_id="relatorio_ganhou", emoji="🏆", row=1)
+    @discord.ui.button(label="🏆 Ganhou", style=discord.ButtonStyle.success, custom_id="relatorio_ganhou", emoji="🏆", row=0)
     async def ganhou(self, interaction: discord.Interaction, button: discord.ui.Button):
         cargos_permitidos = [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_01_ID, CARGO_02_ID]
         is_gerente = any(r.id in cargos_permitidos for r in interaction.user.roles)
@@ -9101,7 +9101,7 @@ class RelatorioAcaoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: perdeu
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="💀 Perdeu", style=discord.ButtonStyle.danger, custom_id="relatorio_perdeu", emoji="💀", row=1)
+    @discord.ui.button(label="💀 Perdeu", style=discord.ButtonStyle.danger, custom_id="relatorio_perdeu", emoji="💀", row=0)
     async def perdeu(self, interaction: discord.Interaction, button: discord.ui.Button):
         cargos_permitidos = [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_01_ID, CARGO_02_ID]
         is_gerente = any(r.id in cargos_permitidos for r in interaction.user.roles)
@@ -9659,7 +9659,7 @@ class PainelAcoesView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: acoes_complexo
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="🏙️ Complexo", style=discord.ButtonStyle.primary, custom_id="acoes_complexo", emoji="🏙️")
+    @discord.ui.button(label="🏙️ Complexo", style=discord.ButtonStyle.primary, custom_id="acoes_complexo", emoji="🏙️", row=0)
     async def acoes_complexo(self, interaction: discord.Interaction, button):
         await interaction.response.defer(ephemeral=True)
         view = SelecionarAcaoView(ACOES_COMPLEXO, "ESCOLHA A AÇÃO DO COMPLEXO", "🏙️")
@@ -9668,7 +9668,7 @@ class PainelAcoesView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: acoes_bahamas
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="🏝️ Bahamas", style=discord.ButtonStyle.primary, custom_id="acoes_bahamas", emoji="🏝️")
+    @discord.ui.button(label="🏝️ Bahamas", style=discord.ButtonStyle.primary, custom_id="acoes_bahamas", emoji="🏝️", row=0)
     async def acoes_bahamas(self, interaction: discord.Interaction, button):
         await interaction.response.defer(ephemeral=True)
         view = SelecionarAcaoView(ACOES_BAHAMAS, "ESCOLHA A AÇÃO DE BAHAMAS", "🏝️")
@@ -9677,7 +9677,7 @@ class PainelAcoesView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: acoes_helicrash
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="🚁 Helicrash", style=discord.ButtonStyle.primary, custom_id="acoes_helicrash", emoji="🚁")
+    @discord.ui.button(label="🚁 Helicrash", style=discord.ButtonStyle.primary, custom_id="acoes_helicrash", emoji="🚁", row=1)
     async def acoes_helicrash(self, interaction: discord.Interaction, button):
         await interaction.response.defer(ephemeral=True)
         view = SelecionarAcaoView(ACOES_HELICRASH, "ESCOLHA O HELICRASH", "🚁")
@@ -11894,7 +11894,7 @@ class CentralTransferenciasViewV840(discord.ui.View):
     # MÉTODO: meu_saldo
     # ───────────────────────────────────────────────────────────────────────────
     @discord.ui.button(label='💰 Meu saldo pendente', style=discord.ButtonStyle.secondary,
-                       custom_id='vdr840_saldo_repasses')
+                       custom_id='vdr840_saldo_repasses', row=0)
     async def meu_saldo(self, interaction: discord.Interaction, button):
         await interaction.response.defer(ephemeral=True)
         try:
@@ -11914,7 +11914,7 @@ class CentralTransferenciasViewV840(discord.ui.View):
     # MÉTODO: iniciar_transferencia
     # ───────────────────────────────────────────────────────────────────────────
     @discord.ui.button(label='📤 Registrar transferência', style=discord.ButtonStyle.success,
-                       custom_id='vdr840_registrar_repasses')
+                       custom_id='vdr840_registrar_repasses', row=0)
     async def iniciar_transferencia(self, interaction: discord.Interaction, button):
         await interaction.response.defer(ephemeral=True)
         try:
@@ -11936,7 +11936,7 @@ class CentralTransferenciasViewV840(discord.ui.View):
     # MÉTODO: cancelar_envio
     # ───────────────────────────────────────────────────────────────────────────
     @discord.ui.button(label='❌ Cancelar envio de print', style=discord.ButtonStyle.danger,
-                       custom_id='vdr840_cancelar_repasses')
+                       custom_id='vdr840_cancelar_repasses', row=0)
     async def cancelar_envio(self, interaction: discord.Interaction, button):
         await interaction.response.defer(ephemeral=True)
         pool = await get_pool()
@@ -12895,30 +12895,30 @@ class StatusView(discord.ui.View):
         if etapa == 'entrega' and entregue_ja_clicado and pago_ja_clicado:
             self.add_item(discord.ui.Button(
                 label='🔄 Concluir Pedido', style=discord.ButtonStyle.success,
-                custom_id='status_concluir_v830', emoji='🔄'))
+                custom_id='status_concluir_v830', emoji='🔄', row=0))
             return
         if etapa == 'pagamento':
             self.add_item(discord.ui.Button(
                 label='Pago', style=discord.ButtonStyle.primary,
                 custom_id='status_pago_fixo', emoji='💰',
-                disabled=bool(pago_ja_clicado or transferencia_confirmada)
+                disabled=bool(pago_ja_clicado or transferencia_confirmada), row=0
             ))
             return
         # Pedidos a Entregar: SEM botão de pagamento.
         self.add_item(discord.ui.Button(
             label='Entregue', style=discord.ButtonStyle.success,
             custom_id='status_entregue_fixo', emoji='✅',
-            disabled=bool(transferencia_confirmada or entregue_ja_clicado)
+            disabled=bool(transferencia_confirmada or entregue_ja_clicado), row=0
         ))
         self.add_item(discord.ui.Button(
             label='Pedido cancelado', style=discord.ButtonStyle.danger,
             custom_id='status_cancelado_fixo', emoji='❌',
-            disabled=bool(transferencia_confirmada or entregue_ja_clicado)
+            disabled=bool(transferencia_confirmada or entregue_ja_clicado), row=0
         ))
         self.add_item(discord.ui.Button(
             label='Editar Venda', style=discord.ButtonStyle.primary,
             custom_id='editar_venda_fixo', emoji='✏️',
-            disabled=bool(transferencia_confirmada or entregue_ja_clicado)
+            disabled=bool(transferencia_confirmada or entregue_ja_clicado), row=1
         ))
         if not is_doacao:
             self.add_item(discord.ui.Button(
@@ -13858,7 +13858,7 @@ class CalculadoraView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: registrar
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="📝 Registrar Venda", style=discord.ButtonStyle.primary, custom_id="calc_registrar_venda", emoji="📝")
+    @discord.ui.button(label="📝 Registrar Venda", style=discord.ButtonStyle.primary, custom_id="calc_registrar_venda", emoji="📝", row=0)
     async def registrar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if interaction.response.is_done(): return
         await interaction.response.send_modal(VendaModal())
@@ -13876,14 +13876,14 @@ class CalculadoraView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: entregas_pendentes
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="📅 Por Data", style=discord.ButtonStyle.success, custom_id="calc_entregas_pendentes", emoji="📅", row=1)
+    @discord.ui.button(label="📅 Por Data", style=discord.ButtonStyle.success, custom_id="calc_entregas_pendentes", emoji="📅", row=0)
     async def entregas_pendentes(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(RelatorioEntregasDataModal())
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: todas_entregas
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="📋 Todas Pendentes", style=discord.ButtonStyle.secondary, custom_id="calc_todas_entregas_pendentes", emoji="📋", row=2)
+    @discord.ui.button(label="📋 Todas Pendentes", style=discord.ButtonStyle.secondary, custom_id="calc_todas_entregas_pendentes", emoji="📋", row=0)
     async def todas_entregas(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.defer(ephemeral=True)
         pool = await get_pool()
@@ -13961,14 +13961,14 @@ class CalculadoraView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: relatorio
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="📊 Relatório de Vendas", style=discord.ButtonStyle.success, custom_id="calc_relatorio_vendas", emoji="📊", row=3)
+    @discord.ui.button(label="📊 Relatório de Vendas", style=discord.ButtonStyle.success, custom_id="calc_relatorio_vendas", emoji="📊", row=1)
     async def relatorio(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(RelatorioVendasPeriodoModal())
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: pagar_comissoes
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="💸 Pagar Comissões", style=discord.ButtonStyle.success, custom_id="calc_pagar_comissoes", emoji="💸", row=3)
+    @discord.ui.button(label="💸 Pagar Comissões", style=discord.ButtonStyle.success, custom_id="calc_pagar_comissoes", emoji="💸", row=2)
     async def pagar_comissoes(self, interaction: discord.Interaction, button: discord.ui.Button):
         is_admin = interaction.user.guild_permissions.administrator
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_01_ID, CARGO_02_ID] for r in interaction.user.roles)
@@ -13993,7 +13993,7 @@ class CalculadoraView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: resetar_comissoes
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="🔄 Resetar Comissões", style=discord.ButtonStyle.danger, custom_id="calc_reset_comissoes", emoji="🔄", row=4)
+    @discord.ui.button(label="🔄 Resetar Comissões", style=discord.ButtonStyle.danger, custom_id="calc_reset_comissoes", emoji="🔄", row=2)
     async def resetar_comissoes(self, interaction: discord.Interaction, button: discord.ui.Button):
         is_admin = interaction.user.guild_permissions.administrator
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_01_ID, CARGO_02_ID] for r in interaction.user.roles)
@@ -15647,7 +15647,7 @@ class GerenciamentoProducaoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: relatorio
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="📊 Relatório Produção", style=discord.ButtonStyle.secondary, custom_id="gerenciar_relatorio", emoji="📊", row=0)
+    @discord.ui.button(label="📊 Relatório Produção", style=discord.ButtonStyle.secondary, custom_id="gerenciar_relatorio", emoji="📊", row=1)
     async def relatorio(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(RelatorioProducaoModal())
 
@@ -15709,7 +15709,7 @@ class GerenciamentoProducaoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: registrar_polvora_manual
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="🧨 Registrar Pólvora Manual", style=discord.ButtonStyle.primary, custom_id="gerenciar_registrar_polvora", emoji="🧨", row=2)
+    @discord.ui.button(label="🧨 Registrar Pólvora Manual", style=discord.ButtonStyle.primary, custom_id="gerenciar_registrar_polvora", emoji="🧨", row=0)
     async def registrar_polvora_manual(self, interaction: discord.Interaction, button: discord.ui.Button):
         is_admin = interaction.user.guild_permissions.administrator
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
@@ -18147,7 +18147,7 @@ class CaixaView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: lavar
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="🧼 Lavar Dinheiro", style=discord.ButtonStyle.success, custom_id="caixa_lavar", emoji="🧼", row=0)
+    @discord.ui.button(label="🧼 Lavar Dinheiro", style=discord.ButtonStyle.success, custom_id="caixa_lavar", emoji="🧼", row=1)
     async def lavar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not await self._checar_permissao(interaction):
             return
@@ -18215,7 +18215,7 @@ class CaixaView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: relatorio
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="📈 Relatório por Período", style=discord.ButtonStyle.secondary, custom_id="caixa_relatorio", emoji="📈", row=1)
+    @discord.ui.button(label="📈 Relatório por Período", style=discord.ButtonStyle.secondary, custom_id="caixa_relatorio", emoji="📈", row=2)
     async def relatorio(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not await self._checar_permissao(interaction):
             return
@@ -18224,7 +18224,7 @@ class CaixaView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: atualizar
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="🔄 Atualizar", style=discord.ButtonStyle.secondary, custom_id="caixa_atualizar", emoji="🔄", row=1)
+    @discord.ui.button(label="🔄 Atualizar", style=discord.ButtonStyle.secondary, custom_id="caixa_atualizar", emoji="🔄", row=2)
     async def atualizar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not await self._checar_permissao(interaction):
             return
@@ -19084,7 +19084,7 @@ class EmprestimosView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: listar
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="📊 Listar Todos", style=discord.ButtonStyle.primary, custom_id="emprestimo_listar", emoji="📊", row=1)
+    @discord.ui.button(label="📊 Listar Todos", style=discord.ButtonStyle.primary, custom_id="emprestimo_listar", emoji="📊", row=0)
     async def listar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not await self._checar_permissao(interaction):
             return
@@ -20844,7 +20844,7 @@ class MetaView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: editar_meta
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="✏️ Editar Meta", style=discord.ButtonStyle.primary, custom_id="meta_editar_fixo", emoji="✏️", row=1)
+    @discord.ui.button(label="✏️ Editar Meta", style=discord.ButtonStyle.primary, custom_id="meta_editar_fixo", emoji="✏️", row=0)
     async def editar_meta(self, interaction: discord.Interaction, button: discord.ui.Button):
         try:
             is_dono = str(interaction.user.id) == str(self.user_id)
@@ -20906,7 +20906,7 @@ class MetaView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: editar_valor_meta
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="⚙️ Editar Valor da Meta", style=discord.ButtonStyle.primary, custom_id="meta_editar_valor_fixo", emoji="⚙️", row=2)
+    @discord.ui.button(label="⚙️ Editar Valor da Meta", style=discord.ButtonStyle.primary, custom_id="meta_editar_valor_fixo", emoji="⚙️", row=1)
     async def editar_valor_meta(self, interaction: discord.Interaction, button: discord.ui.Button):
         try:
             is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
@@ -21004,7 +21004,7 @@ class SoldadoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: editar_acoes
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="⚔️ Editar Dinheiro de Ações", style=discord.ButtonStyle.primary, custom_id="soldado_editar_acoes", emoji="⚔️", row=1)
+    @discord.ui.button(label="⚔️ Editar Dinheiro de Ações", style=discord.ButtonStyle.primary, custom_id="soldado_editar_acoes", emoji="⚔️", row=0)
     async def editar_acoes(self, interaction: discord.Interaction, button: discord.ui.Button):
         try:
             is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
@@ -21062,7 +21062,7 @@ class SoldadoMecanicoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: adicionar_dinheiro
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="💰 Adicionar Dinheiro", style=discord.ButtonStyle.success, custom_id="soldado_mecanico_add_din", emoji="💰", row=1)
+    @discord.ui.button(label="💰 Adicionar Dinheiro", style=discord.ButtonStyle.success, custom_id="soldado_mecanico_add_din", emoji="💰", row=0)
     async def adicionar_dinheiro(self, interaction: discord.Interaction, button: discord.ui.Button):
         try:
             pool = await get_pool()
@@ -21085,7 +21085,7 @@ class SoldadoMecanicoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: editar_meta
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="✏️ Editar Meta", style=discord.ButtonStyle.primary, custom_id="soldado_mecanico_edit", emoji="✏️", row=1)
+    @discord.ui.button(label="✏️ Editar Meta", style=discord.ButtonStyle.primary, custom_id="soldado_mecanico_edit", emoji="✏️", row=0)
     async def editar_meta(self, interaction: discord.Interaction, button: discord.ui.Button):
         try:
             is_dono = str(interaction.user.id) == str(self.user_id)
@@ -21120,14 +21120,14 @@ class SoldadoMecanicoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────
     # MÉTODO: editar_horas — PATCH 001-E
     # ────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="✏️ Editar Horas", style=discord.ButtonStyle.primary, custom_id="soldado_mecanico_edit_horas", emoji="⏰", row=2)
+    @discord.ui.button(label="✏️ Editar Horas", style=discord.ButtonStyle.primary, custom_id="soldado_mecanico_edit_horas", emoji="⏰", row=1)
     async def editar_horas(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_message('⏱️ Ponto e edição de horas foram desativados; cargo Mecânico permanece.', ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: editar_acoes
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="⚔️ Editar Dinheiro de Ações", style=discord.ButtonStyle.primary, custom_id="soldado_mecanico_edit_acoes", emoji="⚔️", row=2)
+    @discord.ui.button(label="⚔️ Editar Dinheiro de Ações", style=discord.ButtonStyle.primary, custom_id="soldado_mecanico_edit_acoes", emoji="⚔️", row=1)
     async def editar_acoes(self, interaction: discord.Interaction, button: discord.ui.Button):
         try:
             is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
@@ -21184,7 +21184,7 @@ class MecanicoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: adicionar_dinheiro
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="💰 Adicionar Dinheiro", style=discord.ButtonStyle.success, custom_id="mecanico_adicionar_dinheiro", emoji="💰", row=1)
+    @discord.ui.button(label="💰 Adicionar Dinheiro", style=discord.ButtonStyle.success, custom_id="mecanico_adicionar_dinheiro", emoji="💰", row=0)
     async def adicionar_dinheiro(self, interaction: discord.Interaction, button: discord.ui.Button):
         try:
             pool = await get_pool()
@@ -21207,7 +21207,7 @@ class MecanicoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: adicionar_polvora
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="🧨 Adicionar Pólvora", style=discord.ButtonStyle.success, custom_id="mecanico_adicionar_polvora", emoji="🧨", row=1)
+    @discord.ui.button(label="🧨 Adicionar Pólvora", style=discord.ButtonStyle.success, custom_id="mecanico_adicionar_polvora", emoji="🧨", row=0)
     async def adicionar_polvora(self, interaction: discord.Interaction, button: discord.ui.Button):
         try:
             pool = await get_pool()
@@ -21230,7 +21230,7 @@ class MecanicoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: editar_meta
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="✏️ Editar Meta", style=discord.ButtonStyle.primary, custom_id="mecanico_editar_meta", emoji="✏️", row=2)
+    @discord.ui.button(label="✏️ Editar Meta", style=discord.ButtonStyle.primary, custom_id="mecanico_editar_meta", emoji="✏️", row=1)
     async def editar_meta(self, interaction: discord.Interaction, button: discord.ui.Button):
         try:
             is_dono = str(interaction.user.id) == str(self.user_id)
@@ -21260,7 +21260,7 @@ class MecanicoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: editar_polvora
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="🧨 Editar Pólvora", style=discord.ButtonStyle.primary, custom_id="mecanico_editar_polvora", emoji="🧨", row=2)
+    @discord.ui.button(label="🧨 Editar Pólvora", style=discord.ButtonStyle.primary, custom_id="mecanico_editar_polvora", emoji="🧨", row=1)
     async def editar_polvora(self, interaction: discord.Interaction, button: discord.ui.Button):
         try:
             is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
@@ -21289,7 +21289,7 @@ class MecanicoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: editar_valor_meta
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="⚙️ Editar Valor da Meta", style=discord.ButtonStyle.primary, custom_id="mecanico_editar_valor", emoji="⚙️", row=3)
+    @discord.ui.button(label="⚙️ Editar Valor da Meta", style=discord.ButtonStyle.primary, custom_id="mecanico_editar_valor", emoji="⚙️", row=2)
     async def editar_valor_meta(self, interaction: discord.Interaction, button: discord.ui.Button):
         try:
             is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
@@ -21313,7 +21313,7 @@ class MecanicoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────
     # MÉTODO: editar_horas — PATCH 001-E
     # ────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="✏️ Editar Horas", style=discord.ButtonStyle.primary, custom_id="mecanico_editar_horas", emoji="⏰", row=3)
+    @discord.ui.button(label="✏️ Editar Horas", style=discord.ButtonStyle.primary, custom_id="mecanico_editar_horas", emoji="⏰", row=2)
     async def editar_horas(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_message('⏱️ Ponto e edição de horas foram desativados; cargo Mecânico permanece.', ephemeral=True)
 # ════════════════════════════════════════════════════════════════════════════════
@@ -22921,7 +22921,7 @@ class TipoMetaCargoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────
     @discord.ui.button(
         label="💰 Dinheiro",
-        style=discord.ButtonStyle.success
+        style=discord.ButtonStyle.success, row=0
     )
     async def btn_dinheiro(
         self,
@@ -22942,7 +22942,7 @@ class TipoMetaCargoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────
     @discord.ui.button(
         label="🧨 Pólvora",
-        style=discord.ButtonStyle.primary
+        style=discord.ButtonStyle.primary, row=0
     )
     async def btn_polvora(
         self,
@@ -22963,7 +22963,7 @@ class TipoMetaCargoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────
     @discord.ui.button(
         label="🚫 Sem Meta",
-        style=discord.ButtonStyle.danger
+        style=discord.ButtonStyle.danger, row=0
     )
     async def btn_sem_meta(
         self,
@@ -23048,7 +23048,7 @@ class TipoMetaCargoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────
     @discord.ui.button(
         label="🎯 Ações",
-        style=discord.ButtonStyle.danger
+        style=discord.ButtonStyle.danger, row=1
     )
     async def btn_acoes(
         self,
@@ -23069,7 +23069,7 @@ class TipoMetaCargoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────
     @discord.ui.button(
         label="⚖️ Ambos",
-        style=discord.ButtonStyle.secondary
+        style=discord.ButtonStyle.secondary, row=1
     )
     async def btn_ambos(
         self,
@@ -26609,7 +26609,7 @@ class PainelBlindadosView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
 
-    @discord.ui.button(label='🚗 Cadastrar Blindado', style=discord.ButtonStyle.primary, custom_id='blindado_cadastrar')
+    @discord.ui.button(label='🚗 Cadastrar Blindado', style=discord.ButtonStyle.primary, custom_id='blindado_cadastrar', row=0)
     async def cadastrar(self, interaction, button):
         if not pode_gerenciar_blindados_v820(interaction.user):
             return await interaction.response.send_message('❌ Apenas 01, 02, 03 e Gerência.', ephemeral=True)
@@ -26630,15 +26630,15 @@ class PainelBlindadosView(discord.ui.View):
         await interaction.followup.send('Selecione o veículo para ' + {'editar':'editar','taxa':'registrar taxa','consultar':'consultar'}[acao] + ':',
                                         view=BlindadosSelecionarVeiculoView(rows, acao, interaction.user.id), ephemeral=True)
 
-    @discord.ui.button(label='✏️ Editar', style=discord.ButtonStyle.secondary, custom_id='blindado_editar_v820')
+    @discord.ui.button(label='✏️ Editar', style=discord.ButtonStyle.secondary, custom_id='blindado_editar_v820', row=0)
     async def editar(self, interaction, button):
         await self.selecionar(interaction, 'editar')
 
-    @discord.ui.button(label='💰 Registrar Taxa', style=discord.ButtonStyle.success, custom_id='blindado_taxa_v820')
+    @discord.ui.button(label='💰 Registrar Taxa', style=discord.ButtonStyle.success, custom_id='blindado_taxa_v820', row=1)
     async def taxa(self, interaction, button):
         await self.selecionar(interaction, 'taxa')
 
-    @discord.ui.button(label='📋 Consultar', style=discord.ButtonStyle.secondary, custom_id='blindado_consultar_v820')
+    @discord.ui.button(label='📋 Consultar', style=discord.ButtonStyle.secondary, custom_id='blindado_consultar_v820', row=1)
     async def consultar(self, interaction, button):
         await self.selecionar(interaction, 'consultar')
 
@@ -26994,8 +26994,8 @@ class PainelGruposView(discord.ui.View):
         self.itens_por_pagina = 25
         self.total_paginas = (len(grupos) + self.itens_por_pagina - 1) // self.itens_por_pagina
         if not grupos:
-            self.add_item(discord.ui.Button(label="➕ NOVO GRUPO", style=discord.ButtonStyle.success, custom_id="novo_padrao", emoji="➕"))
-            self.add_item(discord.ui.Button(label="🔄 ATUALIZAR", style=discord.ButtonStyle.secondary, custom_id="atualizar_padrao", emoji="🔄"))
+            self.add_item(discord.ui.Button(label="➕ NOVO GRUPO", style=discord.ButtonStyle.success, custom_id="novo_padrao", emoji="➕", row=2))
+            self.add_item(discord.ui.Button(label="🔄 ATUALIZAR", style=discord.ButtonStyle.secondary, custom_id="atualizar_padrao", emoji="🔄", row=2))
             self.add_item(discord.ui.Button(label="📋 RELATÓRIO", style=discord.ButtonStyle.success, custom_id="relatorio_grupos_btn", emoji="📋", row=2))
             return
         inicio = self.pagina_atual * self.itens_por_pagina
@@ -27194,10 +27194,10 @@ class GrupoView(discord.ui.View):
         self.nome_org = nome_org
         import time
         self.uid = str(int(time.time()))[-6:]
-        self.add_item(discord.ui.Button(label="✏️ EDITAR", style=discord.ButtonStyle.primary, custom_id=f"editar_{self.uid}", emoji="✏️"))
-        self.add_item(discord.ui.Button(label="🗑️ EXCLUIR", style=discord.ButtonStyle.danger, custom_id=f"excluir_{self.uid}", emoji="🗑️"))
-        self.add_item(discord.ui.Button(label="📊 COMPRAS", style=discord.ButtonStyle.success, custom_id=f"compras_{self.uid}", emoji="📦"))
-        self.add_item(discord.ui.Button(label="🚫 DESATIVAR", style=discord.ButtonStyle.danger, custom_id=f"desativar_{self.uid}", emoji="🚫", row=2))
+        self.add_item(discord.ui.Button(label="✏️ EDITAR", style=discord.ButtonStyle.primary, custom_id=f"editar_{self.uid}", emoji="✏️", row=0))
+        self.add_item(discord.ui.Button(label="🗑️ EXCLUIR", style=discord.ButtonStyle.danger, custom_id=f"excluir_{self.uid}", emoji="🗑️", row=0))
+        self.add_item(discord.ui.Button(label="📊 COMPRAS", style=discord.ButtonStyle.success, custom_id=f"compras_{self.uid}", emoji="📦", row=1))
+        self.add_item(discord.ui.Button(label="🚫 DESATIVAR", style=discord.ButtonStyle.danger, custom_id=f"desativar_{self.uid}", emoji="🚫", row=1))
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: desativar
@@ -27463,12 +27463,12 @@ class EscolherTipoView(discord.ui.View):
         super().__init__(timeout=120)
         self.acao = acao
         self.dados = dados
-        self.add_item(discord.ui.Button(label="📋 PISTA SEM PAINEL", style=discord.ButtonStyle.secondary, custom_id="tipo_pista_sem", emoji="📋"))
-        self.add_item(discord.ui.Button(label="📱 PISTA COM PAINEL", style=discord.ButtonStyle.primary, custom_id="tipo_pista_com", emoji="📱"))
-        self.add_item(discord.ui.Button(label="🤵 MAFIAS", style=discord.ButtonStyle.primary, custom_id="tipo_mafias", emoji="🤵"))
-        self.add_item(discord.ui.Button(label="🏚️ FAVELAS", style=discord.ButtonStyle.primary, custom_id="tipo_favelas", emoji="🏚️"))
-        self.add_item(discord.ui.Button(label="🔧 MECÂNICA ILEGAL", style=discord.ButtonStyle.primary, custom_id="tipo_mecanica", emoji="🔧"))
-        self.add_item(discord.ui.Button(label="❌ CANCELAR", style=discord.ButtonStyle.danger, custom_id="cancelar_tipo", emoji="❌"))
+        self.add_item(discord.ui.Button(label="📋 PISTA SEM PAINEL", style=discord.ButtonStyle.secondary, custom_id="tipo_pista_sem", emoji="📋", row=0))
+        self.add_item(discord.ui.Button(label="📱 PISTA COM PAINEL", style=discord.ButtonStyle.primary, custom_id="tipo_pista_com", emoji="📱", row=0))
+        self.add_item(discord.ui.Button(label="🤵 MAFIAS", style=discord.ButtonStyle.primary, custom_id="tipo_mafias", emoji="🤵", row=0))
+        self.add_item(discord.ui.Button(label="🏚️ FAVELAS", style=discord.ButtonStyle.primary, custom_id="tipo_favelas", emoji="🏚️", row=1))
+        self.add_item(discord.ui.Button(label="🔧 MECÂNICA ILEGAL", style=discord.ButtonStyle.primary, custom_id="tipo_mecanica", emoji="🔧", row=1))
+        self.add_item(discord.ui.Button(label="❌ CANCELAR", style=discord.ButtonStyle.danger, custom_id="cancelar_tipo", emoji="❌", row=1))
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: interaction_check
@@ -30024,49 +30024,49 @@ class EscolherModuloView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: m_metas
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="📊 Metas", style=discord.ButtonStyle.primary, custom_id="audit_mod_metas", emoji="📊")
+    @discord.ui.button(label="📊 Metas", style=discord.ButtonStyle.primary, custom_id="audit_mod_metas", emoji="📊", row=0)
     async def m_metas(self, interaction, button):
         await self._mostrar(interaction, "metas", "📊 Metas")
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: m_horas
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="⏰ Horas", style=discord.ButtonStyle.primary, custom_id="audit_mod_horas", emoji="⏰")
+    @discord.ui.button(label="⏰ Horas", style=discord.ButtonStyle.primary, custom_id="audit_mod_horas", emoji="⏰", row=0)
     async def m_horas(self, interaction, button):
         await self._mostrar(interaction, "horas", "⏰ Horas (Mecânica)")
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: m_vendas
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="🛒 Vendas", style=discord.ButtonStyle.primary, custom_id="audit_mod_vendas", emoji="🛒")
+    @discord.ui.button(label="🛒 Vendas", style=discord.ButtonStyle.primary, custom_id="audit_mod_vendas", emoji="🛒", row=0)
     async def m_vendas(self, interaction, button):
         await self._mostrar(interaction, "vendas", "🛒 Vendas")
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: m_estoque
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="📦 Estoque", style=discord.ButtonStyle.primary, custom_id="audit_mod_estoque", emoji="📦")
+    @discord.ui.button(label="📦 Estoque", style=discord.ButtonStyle.primary, custom_id="audit_mod_estoque", emoji="📦", row=1)
     async def m_estoque(self, interaction, button):
         await self._mostrar(interaction, "estoque", "📦 Estoque")
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: m_grupos
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="👥 Grupos", style=discord.ButtonStyle.primary, custom_id="audit_mod_grupos", emoji="👥")
+    @discord.ui.button(label="👥 Grupos", style=discord.ButtonStyle.primary, custom_id="audit_mod_grupos", emoji="👥", row=1)
     async def m_grupos(self, interaction, button):
         await self._mostrar(interaction, "grupos", "👥 Grupos")
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: m_acoes
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="⚔️ Ações", style=discord.ButtonStyle.primary, custom_id="audit_mod_acoes", emoji="⚔️")
+    @discord.ui.button(label="⚔️ Ações", style=discord.ButtonStyle.primary, custom_id="audit_mod_acoes", emoji="⚔️", row=2)
     async def m_acoes(self, interaction, button):
         await self._mostrar(interaction, "acoes", "⚔️ Ações")
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: m_producao
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="🏭 Produção", style=discord.ButtonStyle.primary, custom_id="audit_mod_producao", emoji="🏭")
+    @discord.ui.button(label="🏭 Produção", style=discord.ButtonStyle.primary, custom_id="audit_mod_producao", emoji="🏭", row=2)
     async def m_producao(self, interaction, button):
         await self._mostrar(interaction, "producao", "🏭 Produção")
 
@@ -30250,7 +30250,7 @@ class PainelAuditoriaView(discord.ui.View):
         style=discord.ButtonStyle.secondary,
         custom_id="audit_btn_atualizar",
         emoji="🔄",
-        row=1
+        row=2
     )
     async def btn_atualizar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not await self._checar_permissao(interaction):
@@ -31649,7 +31649,7 @@ class PainelAdvertenciasView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: atualizar_painel
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="🔄 Atualizar Painel", style=discord.ButtonStyle.secondary, custom_id="btn_atualizar_adv", emoji="🔄", row=1)
+    @discord.ui.button(label="🔄 Atualizar Painel", style=discord.ButtonStyle.secondary, custom_id="btn_atualizar_adv", emoji="🔄", row=0)
     async def atualizar_painel(self, interaction: discord.Interaction, button: discord.ui.Button):
         is_admin = interaction.user.guild_permissions.administrator
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
@@ -34230,7 +34230,7 @@ class AcaoSuspeitoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: banir
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="🔨 Banir", style=discord.ButtonStyle.danger, emoji="🔨")
+    @discord.ui.button(label="🔨 Banir", style=discord.ButtonStyle.danger, emoji="🔨", row=0)
     async def banir(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not interaction.user.guild_permissions.administrator:
             await interaction.response.send_message("❌ Apenas administradores podem banir!", ephemeral=True)
@@ -34249,7 +34249,7 @@ class AcaoSuspeitoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: expulsar
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="🚫 Expulsar", style=discord.ButtonStyle.danger, emoji="🚫")
+    @discord.ui.button(label="🚫 Expulsar", style=discord.ButtonStyle.danger, emoji="🚫", row=0)
     async def expulsar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not interaction.user.guild_permissions.administrator:
             await interaction.response.send_message("❌ Apenas administradores podem expulsar!", ephemeral=True)
@@ -34268,7 +34268,7 @@ class AcaoSuspeitoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: ignorar
     # ────────────────────────────────────────────────────────────────────────────────
-    @discord.ui.button(label="⏭️ Ignorar", style=discord.ButtonStyle.secondary, emoji="⏭️")
+    @discord.ui.button(label="⏭️ Ignorar", style=discord.ButtonStyle.secondary, emoji="⏭️", row=0)
     async def ignorar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not interaction.user.guild_permissions.administrator:
             await interaction.response.send_message("❌ Apenas administradores podem ignorar!", ephemeral=True)
