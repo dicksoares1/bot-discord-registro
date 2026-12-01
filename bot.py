@@ -96,8 +96,8 @@ bot = commands.Bot(command_prefix="!", intents=discord.Intents.all())
 # ────────────────────────────────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO, handlers=[logging.StreamHandler(sys.stdout)])
 logger = logging.getLogger('VDR_BOT_V8')
-VERSAO_BOT = 'V8.5.0'  # PATCH 005 — recuperação da autenticação Twitch
-PATCH_ATUAL = 'PATCH 005'
+VERSAO_BOT = 'V8.6.0'  # PATCH 006 — sexta-feira e relatórios de metas
+PATCH_ATUAL = 'PATCH 006'
 
 # ────────────────────────────────────────────────────────────────────────────────
 # 1.2 — TOKENS E VARIÁVEIS DE AMBIENTE
@@ -10695,6 +10695,7 @@ async def salvar_entrega_parcelada(pedido_original, total_entregas, pt_por_entre
             if entrega_id:
                 if entregas_lista:
                     for idx, item in enumerate(entregas_lista, 1):
+                        numero_logico = int(item.get("cota_inicio", idx))
                         # ─── CONVERSÃO DA DATA PARA OBJETO DATE ───
                         data_iso = item.get("data_iso")
                         data_formatada = None
@@ -10707,7 +10708,7 @@ async def salvar_entrega_parcelada(pedido_original, total_entregas, pt_por_entre
                         await conn.execute(
                             """INSERT INTO entregas_status (entrega_id, numero_parcela, pedido_numero, pt, sub, data_entrega)
                                VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (entrega_id, numero_parcela) DO NOTHING""",
-                            entrega_id, idx, pedido_original, item["pt"], item["sub"], data_formatada
+                            entrega_id, numero_logico, pedido_original, item["pt"], item["sub"], data_formatada
                         )
                 else:
                     for numero_parcela in range(1, total_entregas + 1):
@@ -10872,7 +10873,19 @@ async def migrar_entregas_status_antigas():
                 entrega_id = e["id"]
                 pedido = e["pedido_original"]
                 total = e["total_entregas"] or 1
-                for n in range(1, total + 1):
+                # PATCH 006: não fabricar parcela fantasma na sexta dupla.
+                detalhe = await conn.fetchval(
+                    "SELECT entregas_json FROM entregas_detalhes WHERE entrega_id=$1", entrega_id)
+                try:
+                    lista = json.loads(detalhe) if detalhe else []
+                except (ValueError, TypeError):
+                    lista = []
+                if lista and all(isinstance(item, dict) and 'cota_inicio' in item for item in lista):
+                    numeros = [int(item['cota_inicio']) for item in lista]
+                else:
+                    # Pedidos antigos não são renumerados automaticamente.
+                    numeros = list(range(1, total + 1))
+                for n in numeros:
                     try:
                         res = await conn.execute(
                             """INSERT INTO entregas_status (entrega_id, numero_parcela, pedido_numero)
@@ -11348,9 +11361,23 @@ async def criar_embed_entrega(interaction, pedido_numero, entrega_atual, total_e
         titulo_embed = f"🏷️ {emoji_org} • NOVA ENCOMENDA - Pedido #{pedido_numero:04d}"
         status_inicial = "🟡 Aguardando entrega"
 
+    indice_logico = int(entrega_atual)
+    info_entrega = next(
+        (item for pos, item in enumerate(entregas_lista or [])
+         if int(item.get("cota_inicio", pos + 1)) == indice_logico), None
+    )
+    cota_final = int(info_entrega.get("cota_fim", indice_logico)) if info_entrega else indice_logico
+    if total_entregas == 1:
+        descricao_entrega = "✅ **Entrega única**"
+    elif cota_final > indice_logico:
+        descricao_entrega = (f"📦 **Entrega {indice_logico} de {total_entregas}**"
+                             f"\n✅ **Inclui também a entrega {cota_final} de {total_entregas} (sexta-feira)**")
+    else:
+        descricao_entrega = f"📦 **Entrega {indice_logico} de {total_entregas}**"
+
     embed = discord.Embed(
         title=titulo_embed,
-        description=f"✅ **Entrega única**" if total_entregas == 1 else f"📦 **Entrega {entrega_atual} de {total_entregas}**",
+        description=descricao_entrega,
         color=cor,
         timestamp=agora()
     )
@@ -11372,7 +11399,7 @@ async def criar_embed_entrega(interaction, pedido_numero, entrega_atual, total_e
     embed.add_field(name="💰 VALOR TOTAL", value=f"```yaml\n{formatar_dinheiro(valor_total)}\n```", inline=False)
 
     # Linha 4: Data de Entrega
-    data_entrega = entregas_lista[entrega_atual-1]['data'] if entregas_lista else agora().strftime('%d/%m/%Y')
+    data_entrega = info_entrega['data'] if info_entrega else agora().strftime('%d/%m/%Y')
     embed.add_field(name="📅 DATA DA ENTREGA", value=f"```yaml\n{data_entrega}\n```", inline=False)
 
     # Linha 5: Status
@@ -12367,13 +12394,12 @@ async def finalizar_venda_quando_quitada(interaction, dados, embed_original):
                     if not alterou:
                         raise RuntimeError("Registro de finalização não confirmado.")
 
-                # O pedido geral só termina quando TODAS as parcelas foram
-                # encerradas, inclusive as que ainda não têm card no Discord.
-                total = 1
-                if entrega_id:
-                    total = await conn.fetchval(
-                        "SELECT total_entregas FROM entregas_parceladas WHERE id=$1", entrega_id
-                    ) or 1
+                # PATCH 006: conta os cards físicos cadastrados no banco.
+                # Uma sexta-feira com 16 mil cobre duas posições lógicas,
+                # mas existe apenas um card financeiro para a entrega conjunta.
+                total = await conn.fetchval(
+                    "SELECT COUNT(*) FROM entregas_status WHERE entrega_id=$1", entrega_id
+                ) or 1
                 encerradas = await conn.fetchval("""
                     SELECT COUNT(*) FROM entregas_status
                      WHERE entrega_id=$1 AND (finalizado=true OR cancelado=true)
@@ -13216,25 +13242,39 @@ class StatusView(discord.ui.View):
                     """, int(self.entrega_id))
                     if not entrega or proxima > int(entrega['total_entregas']):
                         return False
-                    ja_registrada = await conn.fetchval("""
-                        SELECT mensagem_id FROM botoes_persistentes
-                        WHERE tipo='venda'
-                          AND dados->>'entrega_id'=$1
-                          AND dados->>'entrega_atual'=$2
-                        ORDER BY id DESC LIMIT 1
-                    """, str(self.entrega_id), str(proxima))
-                    if ja_registrada or int(entrega['entrega_atual'] or 0) >= proxima:
-                        self.entrega_criada = True
-                        return True
                     detalhes = await conn.fetchrow("""
                         SELECT entregas_json FROM entregas_detalhes
                         WHERE entrega_id=$1
                     """, int(self.entrega_id))
                     lista = json.loads(detalhes['entregas_json']) if detalhes and detalhes['entregas_json'] else []
-                    if len(lista) < proxima:
-                        logger.warning('⚠️ Parcela %s de %s não consta nos detalhes', proxima, self.entrega_id)
+                    # PATCH 006-A: próxima data física, pulando a segunda cota
+                    # já incluída no card de 16 mil de sexta-feira.
+                    posicao_atual = next(
+                        (idx for idx, item in enumerate(lista)
+                         if int(item.get('cota_inicio', idx + 1)) == int(self.entrega_atual)),
+                        None
+                    )
+                    if posicao_atual is None:
+                        logger.warning('⚠️ Entrega lógica %s não localizada no pedido %s',
+                                       self.entrega_atual, self.entrega_id)
                         return False
-                    info = lista[proxima-1]
+                    proxima_posicao = posicao_atual + 1
+                    if proxima_posicao >= len(lista):
+                        return False
+                    info = lista[proxima_posicao]
+                    proxima = int(info.get('cota_inicio', proxima_posicao + 1))
+                    if proxima > int(entrega['total_entregas']):
+                        return False
+                    # Conferir novamente usando a chave lógica definitiva
+                    ja_registrada = await conn.fetchval('''
+                        SELECT mensagem_id FROM botoes_persistentes
+                        WHERE tipo='venda' AND dados->>'entrega_id'=$1
+                          AND dados->>'entrega_atual'=$2
+                        ORDER BY id DESC LIMIT 1
+                    ''', str(self.entrega_id), str(proxima))
+                    if ja_registrada or int(entrega['entrega_atual'] or 0) >= proxima:
+                        self.entrega_criada = True
+                        return True
                     pt = int(info.get('pt') or 0)
                     sub = int(info.get('sub') or 0)
                     if pt + sub <= 0:
@@ -13340,11 +13380,18 @@ class VendaModal(discord.ui.Modal, title="🧮 Registro de Venda"):
             p_envio = min(limite_diario, pt_rest)
             s_envio = min(limite_diario, sub_rest)
             
+            # PATCH 006-A: sexta vale duas cotas quando há quantidade acima de 8.000.
+            # Uma única entrega física poderá cumprir duas posições lógicas.
+            cotas_nesta_entrega = 2 if is_friday and max(p_envio, s_envio) > 8000 else 1
+            inicio_cota = 1 + sum(item.get("cotas", 1) for item in entregas_lista)
             entregas_lista.append({
                 "data": current_date.strftime("%d/%m/%Y"),
                 "data_iso": current_date.isoformat(),
                 "pt": p_envio,
-                "sub": s_envio
+                "sub": s_envio,
+                "cotas": cotas_nesta_entrega,
+                "cota_inicio": inicio_cota,
+                "cota_fim": inicio_cota + cotas_nesta_entrega - 1
             })
             
             pt_rest -= p_envio
@@ -13352,7 +13399,8 @@ class VendaModal(discord.ui.Modal, title="🧮 Registro de Venda"):
             current_date += timedelta(days=1)
             if len(entregas_lista) > 50: break
 
-        num_entregas = len(entregas_lista)
+        # Contagem lógica; a quantidade de cards físicos pode ser menor.
+        num_entregas = sum(item["cotas"] for item in entregas_lista)
         entregas_json = json.dumps(entregas_lista)
         total = (pt * 50) + (sub * 90)
         
@@ -13393,7 +13441,7 @@ class VendaModal(discord.ui.Modal, title="🧮 Registro de Venda"):
             f"📦 **Pedido #{numero_pedido:04d}**\n"
             f"💰 **Total:** {formatar_dinheiro(total)}\n"
             f"📅 **Primeira entrega:** {entregas_lista[0]['data']}\n"
-            f"📊 **Total de {num_entregas} entrega(s).**",
+            f"📊 **Total de {num_entregas} cotas de entrega** em {len(entregas_lista)} data(s).",
             ephemeral=True
         )
 
@@ -14100,14 +14148,7 @@ async def restaurar_botoes_vendas():
     if canal_entrega is None or canal_pagamento is None:
         logger.error('❌ Canal Pedidos a Entregar ou Pedidos a Pagar indisponível')
         return 0
-    # Renomeia o canal de origem mantendo o ID e as mensagens existentes.
-    try:
-        if canal_entrega.name != 'pedidos-a-entregar':
-            await canal_entrega.edit(name='pedidos-a-entregar', reason='VDR442 PATCH 003 — fluxo de vendas')
-    except discord.Forbidden:
-        logger.warning('⚠️ Sem permissão para renomear Pedidos a Entregar; o fluxo continua pelo ID')
-    except discord.HTTPException:
-        logger.exception('⚠️ Falha ao renomear canal de entregas; IDs preservados')
+    # PATCH 006: preservar nomes e emojis configurados manualmente nos canais.
     restaurados = migrados = erros = 0
     try:
         async with pool.acquire() as conn:
@@ -22913,6 +22954,125 @@ class ConfigurarMetaCargoButton(discord.ui.Button):
         await interaction.response.send_message("Selecione o cargo:", view=view, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
+# ────────────────────────────────────────────────────────────────────────────────
+# FUNÇÃO: gerar_relatorio_depositos_confirmados_v860 — PATCH 006-C
+# ────────────────────────────────────────────────────────────────────────────────
+async def gerar_relatorio_depositos_confirmados_v860(interaction, data_inicio, data_fim):
+    """Somente leitura: soma depósitos confirmados por membro e modalidade.
+
+    O período considera a data de SOLICITAÇÃO do depósito, para que
+    confirmações feitas após a virada da semana continuem na semana de origem.
+    Detalhes individuais e datas de aprovação permanecem no PostgreSQL.
+    """
+    pool = await get_pool()
+    if not pool:
+        raise RuntimeError('Banco indisponível para consultar confirmações.')
+    async with pool.acquire() as conn:
+        linhas = await conn.fetch('''
+            SELECT user_id,
+                   COUNT(*)::INTEGER AS total_depositos,
+                   SUM(CASE WHEN tipo='dinheiro' THEN valor ELSE 0 END)::BIGINT AS dinheiro,
+                   SUM(CASE WHEN tipo='polvora' THEN valor ELSE 0 END)::BIGINT AS polvora,
+                   ARRAY_AGG(DISTINCT confirmado_por) FILTER
+                       (WHERE confirmado_por IS NOT NULL) AS confirmadores,
+                   MIN(data_confirmacao) AS primeira_confirmacao,
+                   MAX(data_confirmacao) AS ultima_confirmacao
+            FROM metas_confirmacoes
+            WHERE status='confirmado'
+              AND data_criacao >= $1 AND data_criacao <= $2
+            GROUP BY user_id
+            ORDER BY user_id
+        ''', data_inicio, data_fim)
+    guild = interaction.guild
+    texto = [
+        'VDR442 — DEPÓSITOS DE METAS CONFIRMADOS',
+        f'Solicitações criadas: {data_inicio:%d/%m/%Y} a {data_fim:%d/%m/%Y}',
+        'Valores agrupados por membro (somente depósitos confirmados).',
+        '=' * 70,
+    ]
+    soma_dinheiro = soma_polvora = soma_depositos = 0
+    for n, reg in enumerate(linhas, 1):
+        uid = str(reg['user_id'])
+        membro = guild.get_member(int(uid)) if guild and uid.isdigit() else None
+        nome = membro.display_name if membro else f'ID {uid}'
+        confs = []
+        for cid in reg['confirmadores'] or []:
+            identificador = str(cid)
+            responsavel = guild.get_member(int(identificador)) if guild and identificador.isdigit() else None
+            confs.append(f'{responsavel.display_name if responsavel else "ID " + identificador}')
+        dinheiro = int(reg['dinheiro'] or 0)
+        polvora = int(reg['polvora'] or 0)
+        quantidade = int(reg['total_depositos'])
+        soma_dinheiro += dinheiro
+        soma_polvora += polvora
+        soma_depositos += quantidade
+        texto.extend([
+            f'{n}. {nome}',
+            f'   Depósitos confirmados: {quantidade}',
+            f'   Dinheiro sujo: {formatar_dinheiro(dinheiro)}',
+            f'   Pólvora: {fmt_num(polvora)} unidades',
+            f'   Confirmado por: {", ".join(confs) if confs else "Não identificado"}',
+            f'   Primeira confirmação: {reg["primeira_confirmacao"]:%d/%m/%Y %H:%M}',
+            f'   Última confirmação: {reg["ultima_confirmacao"]:%d/%m/%Y %H:%M}',
+            '-' * 70,
+        ])
+    texto.extend([
+        f'Membros: {len(linhas)} | Depósitos: {soma_depositos}',
+        f'Total dinheiro sujo: {formatar_dinheiro(soma_dinheiro)}',
+        f'Total pólvora: {fmt_num(soma_polvora)} unidades',
+        'Observação: período calculado pela DATA DE SOLICITAÇÃO do depósito.',
+    ])
+    if not linhas:
+        texto.append('Nenhum depósito confirmado no período.')
+    destino = guild.get_channel(RESULTADOS_METAS_ID) if guild else None
+    destino = destino or interaction.channel
+    arquivo = discord.File(io.BytesIO('\n'.join(texto).encode('utf-8')),
+                          filename=f'metas_confirmadas_{data_inicio:%Y%m%d}_{data_fim:%Y%m%d}.txt')
+    await destino.send(content='📋 **Relatório de depósitos confirmados**', file=arquivo)
+    await interaction.followup.send(f'✅ Relatório consolidado enviado em {destino.mention}.', ephemeral=True)
+
+# ────────────────────────────────────────────────────────────────────────────────
+# CLASSE: RelatorioConfirmacoesMetasModal — PATCH 006-C
+# ────────────────────────────────────────────────────────────────────────────────
+class RelatorioConfirmacoesMetasModal(discord.ui.Modal, title='Depósitos Confirmados'):
+    data_inicio = discord.ui.TextInput(label='Data inicial', placeholder='DD/MM/AAAA', max_length=10)
+    data_fim = discord.ui.TextInput(label='Data final', placeholder='DD/MM/AAAA', max_length=10)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True)
+        try:
+            inicio = datetime.strptime(self.data_inicio.value.strip(), '%d/%m/%Y')
+            fim = datetime.strptime(self.data_fim.value.strip(), '%d/%m/%Y').replace(
+                hour=23, minute=59, second=59, microsecond=999999)
+            if fim < inicio or (fim - inicio).days > 366:
+                raise ValueError('Período inválido ou maior que 366 dias.')
+            await gerar_relatorio_depositos_confirmados_v860(interaction, inicio, fim)
+        except ValueError as erro:
+            await interaction.followup.send(f'❌ Datas inválidas: {erro}', ephemeral=True)
+        except Exception:
+            logger.exception('❌ Falha consultando depósitos confirmados')
+            await interaction.followup.send('❌ Falha ao gerar relatório. Consulte os logs.', ephemeral=True)
+
+# ────────────────────────────────────────────────────────────────────────────────
+# CLASSE: RelatorioConfirmacoesMetasButton — PATCH 006-C
+# ────────────────────────────────────────────────────────────────────────────────
+class RelatorioConfirmacoesMetasButton(discord.ui.Button):
+    def __init__(self):
+        super().__init__(label='Depósitos Confirmados', emoji='✅',
+                         style=discord.ButtonStyle.primary,
+                         custom_id='vdr442_relatorio_confirmados_v860')
+
+    async def callback(self, interaction: discord.Interaction):
+        cargos = {CARGO_01_ID, CARGO_02_ID, CARGO_03_ID,
+                  CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID,
+                  CARGO_RESP_METAS_ID}
+        autorizado = (interaction.user.guild_permissions.administrator or
+                      any(r.id in cargos for r in interaction.user.roles))
+        if not autorizado:
+            await interaction.response.send_message('❌ Acesso restrito à gerência e responsáveis de metas.', ephemeral=True)
+            return
+        await interaction.response.send_modal(RelatorioConfirmacoesMetasModal())
+
 # CLASSE: RelatorioMetasButton
 # ────────────────────────────────────────────────────────────────────────────────
 # ────────────────────────────────────────────────────────────────────────────────
@@ -24197,13 +24357,29 @@ async def buscar_historico_metas(data_inicio, data_fim):
             inicio_dt = data_inicio.replace(hour=0, minute=0, second=0, microsecond=0)
             fim_dt = data_fim.replace(hour=23, minute=59, second=59, microsecond=999999)
             
-            # Usa DISTINCT ON (user_id) para garantir que o mesmo usuário não apareça 2x
-            # Puxa apenas o registro mais recente (ID maior) do período
+            # PATCH 006-B: usar semana de competência, não a data do fechamento.
+            # Se a semana tiver cópias históricas, considerar apenas a versão mais
+            # recente por usuário/semana antes de somar períodos solicitados.
             query = """
-                SELECT DISTINCT ON (user_id) *
-                FROM metas_historico 
-                WHERE data_fechamento >= $1 AND data_fechamento <= $2 
-                ORDER BY user_id, id DESC
+                WITH semanas AS (
+                    SELECT DISTINCT ON (user_id, data_inicio, data_fim)
+                        user_id, data_inicio, data_fim, dinheiro,
+                        polvora, dinheiro_acoes, horas_segundos, tipo_meta, acao
+                    FROM metas_historico
+                    WHERE data_inicio <= $2 AND data_fim >= $1
+                    ORDER BY user_id, data_inicio, data_fim, id DESC
+                )
+                SELECT user_id,
+                    SUM(COALESCE(dinheiro, 0))::BIGINT AS dinheiro,
+                    SUM(COALESCE(polvora, 0))::BIGINT AS polvora,
+                    SUM(COALESCE(dinheiro_acoes, 0))::BIGINT AS dinheiro_acoes,
+                    SUM(COALESCE(horas_segundos, 0))::BIGINT AS horas_segundos,
+                    CASE WHEN COUNT(DISTINCT tipo_meta) > 1 THEN 'ambos'
+                         ELSE MAX(tipo_meta) END AS tipo_meta,
+                    MAX(acao) AS acao
+                FROM semanas
+                GROUP BY user_id
+                ORDER BY user_id
             """
             rows = await conn.fetch(query, inicio_dt, fim_dt)
             return rows
@@ -25122,13 +25298,10 @@ async def gerar_relatorio_txt(interaction, data_inicio_str, data_fim_str, histor
         for item in historico:
             user_id = int(item["user_id"])
             member = guild.get_member(user_id) if guild else None
-            if not member:
-                continue
-
             item_dict = dict(item)
-            item_dict["nome"] = member.display_name
+            item_dict["nome"] = member.display_name if member else f"Membro {user_id}"
             item_dict["user_id"] = user_id
-            item_dict["is_mecanico"] = CARGO_MECANICO_ID in [r.id for r in member.roles]
+            item_dict["is_mecanico"] = bool(member and CARGO_MECANICO_ID in [r.id for r in member.roles])
 
             meta_limite_dinheiro = await definir_valor_meta_por_id(user_id)
             meta_limite_polvora = await definir_valor_meta_polvora(user_id)
@@ -25136,7 +25309,7 @@ async def gerar_relatorio_txt(interaction, data_inicio_str, data_fim_str, histor
             tipo_meta = item.get("tipo_meta", "dinheiro")
             item_dict["tipo_meta"] = tipo_meta
 
-            roles_ids = [r.id for r in member.roles]
+            roles_ids = [r.id for r in member.roles] if member else []
             is_isento_por_cargo = any(r in roles_ids for r in CARGOS_ISENTOS_META)
             item_dict["is_isento"] = is_isento_por_cargo
 
@@ -25165,7 +25338,7 @@ async def gerar_relatorio_txt(interaction, data_inicio_str, data_fim_str, histor
 
             cargo_encontrado = False
             for grupo_key, grupo_data in grupos.items():
-                if any(role.id in grupo_data["cargos"] for role in member.roles):
+                if member and any(role.id in grupo_data["cargos"] for role in member.roles):
                     grupo_data["itens"].append(item_dict)
                     cargo_encontrado = True
                     break
@@ -25191,7 +25364,8 @@ async def gerar_relatorio_txt(interaction, data_inicio_str, data_fim_str, histor
         linhas.append(f"💰 Dinheiro Sujo (Meta): {formatar_dinheiro(total_dinheiro)}")
         linhas.append(f"🧨 Pólvora: {fmt_num(total_polvora)} unidades")
         linhas.append(f"📦 Total Geral: {formatar_dinheiro(total_geral)}")
-        linhas.append(f"👥 Total de metas fechadas: {len(historico)}")
+        linhas.append(f"👥 Membros com histórico no período: {len(historico)}")
+        linhas.append('⚠️ O status de cumprimento é estimado com os valores de meta atualmente configurados; os depósitos acima são os valores históricos.')
 
         total_isentos = sum(len(g["itens"]) for g in grupos.values() if g.get("is_isento", False))
         total_obrigados = sum(len(g["itens"]) for g in grupos.values() if not g.get("is_isento", False))
@@ -25212,10 +25386,8 @@ async def gerar_relatorio_txt(interaction, data_inicio_str, data_fim_str, histor
                 itens_ordenados = sorted(grupo_data["itens"], key=lambda x: x["nome"].lower())
                 for idx, item in enumerate(itens_ordenados, 1):
                     linhas.append(f"{idx}. {item['nome']}")
-                    if item["tipo_meta"] == "polvora":
-                        linhas.append(f"   🧨 Pólvora: {fmt_num(item.get('polvora', 0))} unidades")
-                    else:
-                        linhas.append(f"   💰 Dinheiro: {formatar_dinheiro(item.get('dinheiro', 0))}")
+                    linhas.append(f"   💰 Dinheiro: {formatar_dinheiro(item.get('dinheiro', 0))}")
+                    linhas.append(f"   🧨 Pólvora: {fmt_num(item.get('polvora', 0))} unidades")
                     if item.get("is_mecanico"):
                         linhas.append(f"   ⏰ Horas Mecânica: {formatar_horas(item.get('horas_salvas', 0))}")
                     linhas.append(f"   📌 Status: 🟡 ISENTO (não paga meta, mas contribuiu)")
@@ -25227,16 +25399,17 @@ async def gerar_relatorio_txt(interaction, data_inicio_str, data_fim_str, histor
                 if pagaram:
                     linhas.append("✅ QUEM PAGOU:")
                     linhas.append("")
-                    pagaram_ordenados = sorted(pagaram, key=lambda x: x.get("dinheiro", 0), reverse=True)
+                    pagaram_ordenados = sorted(
+                        pagaram,
+                        key=lambda x: x.get("polvora", 0) if x.get("tipo_meta") == "polvora"
+                        else x.get("dinheiro", 0), reverse=True)
                     for idx, item in enumerate(pagaram_ordenados, 1):
                         linhas.append(f"{idx}. {item['nome']}")
-                        if item["tipo_meta"] == "polvora":
-                            linhas.append(f"   🧨 Pólvora: {fmt_num(item.get('polvora', 0))} unidades")
-                        else:
-                            linhas.append(f"   💰 Dinheiro: {formatar_dinheiro(item.get('dinheiro', 0))}")
+                        linhas.append(f"   💰 Dinheiro: {formatar_dinheiro(item.get('dinheiro', 0))}")
+                        linhas.append(f"   🧨 Pólvora: {fmt_num(item.get('polvora', 0))} unidades")
                         if item.get("is_mecanico"):
                             linhas.append(f"   ⏰ Horas Mecânica: {formatar_horas(item.get('horas_salvas', 0))}")
-                        linhas.append(f"   📌 Status: ✅ CUMPRIU A META")
+                        linhas.append(f"   📌 Status estimado pelas regras atuais: ✅ CUMPRIU A META")
                         linhas.append("")
 
                 if nao_pagaram:
@@ -25245,13 +25418,11 @@ async def gerar_relatorio_txt(interaction, data_inicio_str, data_fim_str, histor
                     nao_pagaram_ordenados = sorted(nao_pagaram, key=lambda x: x["nome"].lower())
                     for idx, item in enumerate(nao_pagaram_ordenados, 1):
                         linhas.append(f"{idx}. {item['nome']}")
-                        if item["tipo_meta"] == "polvora":
-                            linhas.append(f"   🧨 Pólvora: {fmt_num(item.get('polvora', 0))} unidades")
-                        else:
-                            linhas.append(f"   💰 Dinheiro: {formatar_dinheiro(item.get('dinheiro', 0))}")
+                        linhas.append(f"   💰 Dinheiro: {formatar_dinheiro(item.get('dinheiro', 0))}")
+                        linhas.append(f"   🧨 Pólvora: {fmt_num(item.get('polvora', 0))} unidades")
                         if item.get("is_mecanico"):
                             linhas.append(f"   ⏰ Horas Mecânica: {formatar_horas(item.get('horas_salvas', 0))}")
-                        linhas.append(f"   📌 Status: ❌ NÃO CUMPRIU A META")
+                        linhas.append(f"   📌 Status estimado pelas regras atuais: ❌ NÃO CUMPRIU A META")
                         linhas.append("")
 
             linhas.append(sep_traco)
@@ -25841,6 +26012,7 @@ async def enviar_painel_relatorio_metas():
     # BOTÕES: RELATÓRIOS, FECHAMENTO E HORAS
     # ────────────────────────────────────────────────────────────────────────────
     view.add_item(RelatorioMetasButton())
+    view.add_item(RelatorioConfirmacoesMetasButton())
     view.add_item(FecharMetasAutomaticoButton())
     # PATCH 001-E: controles de horas retirados; arquivos históricos preservados.
 
@@ -30941,6 +31113,7 @@ def criar_view_por_painel(nome):
         # BOTÕES DE RELATÓRIO E FECHAMENTO
         # ────────────────────────────────────────────────────────────────────────
         view.add_item(RelatorioMetasButton())
+        view.add_item(RelatorioConfirmacoesMetasButton())
         view.add_item(FecharMetasAutomaticoButton())
         # PATCH 001-E: relatórios e reset de horas removidos do painel.
 
