@@ -1,5 +1,5 @@
 #════════════════════════════════════════════════════════════════════════════════
-# ║  BOT VDR V8.17.0 — PATCH 017 COMPLETO E ORGANIZADO                                      ║
+# ║  BOT VDR V8.18.0 — PATCH 018 COMPLETO E ORGANIZADO                                      ║
 # ║  Vida Rasa 442 • Sistema de Gerenciamento                                  ║
 # ════════════════════════════════════════════════════════════════════════════════
 # ║  01. Configurações Globais                                                 ║
@@ -96,8 +96,8 @@ bot = commands.Bot(command_prefix="!", intents=discord.Intents.all())
 # ────────────────────────────────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO, handlers=[logging.StreamHandler(sys.stdout)])
 logger = logging.getLogger('VDR_BOT_V8')
-VERSAO_BOT = 'V8.17.0'  # PATCH 017 — conciliação segura de repasses parciais
-PATCH_ATUAL = 'PATCH 017'
+VERSAO_BOT = 'V8.18.0'  # PATCH 018 — ações individuais, cooldown e regras
+PATCH_ATUAL = 'PATCH 018'
 
 # ────────────────────────────────────────────────────────────────────────────────
 # 1.2 — TOKENS E VARIÁVEIS DE AMBIENTE
@@ -7773,82 +7773,21 @@ async def cmd_registrar_manual_bau(ctx):
 # CONSTANTE: CATEGORIAS_ACOES
 # ────────────────────────────────────────────────────────────────────────────────
 CATEGORIAS_ACOES = {
-    "Fleeca": {
-        "limite": 4,
-        "emoji": "🏦",
-        "acoes": [
-            "Banco Fleeca - Rota 68",
-            "Banco Fleeca - Chaves",
-            "Banco Fleeca - Praia",
-            "Banco Fleeca - Shopping"
-        ]
-    },
-    "Banco Central": {
-        "limite": 1,
-        "emoji": "🏛️",
-        "acoes": [
-            "Banco Central Com Refém",
-            "Banco Central Sem Refém"
-        ]
-    },
-    "Joalheria": {
-        "limite": 5,
-        "emoji": "💎",
-        "acoes": ["Joalheria"]
-    },
-    "Banco de Paleto": {
-        "limite": 1,
-        "emoji": "🏦",
-        "acoes": ["Banco de Paleto"]
-    },
-    "Nióbio": {
-        "limite": 1,
-        "emoji": "⚗️",
-        "acoes": ["Nióbio"]
-    },
-    "Lojas e Carros Fortes": {
-        "limite": None,
-        "emoji": "🏪",
-        "acoes": [
-            "Loja de Armas (Ammunation)",
-            "Loja de Bebidas",
-            "Loja de Departamento",
-            "Mergulhador",
-            "Grapeseed",
-            "Companhia de Gás",
-            "Life Invader",
-            "Aeroporto de Sucata",
-            "Carro Forte - Açougue",
-            "Carro Forte - Faculdade",
-            "Carro Forte - Grove Street"
-        ]
-    },
-    "Bahamas": {
-        "limite": None,
-        "emoji": "🏝️",
-        "acoes": [
-            "Banco Bahamas",
-            "Burgueshot (Bahamas)",
-            "Refinaria (Bahamas)",
-            "Lan House - (Bahamas)",
-            "Lan House - Jersey",
-            "Lan House - Brooklyn",
-            "Lan House - Manhattan",
-            "Museu (Bahamas)"
-        ]
-    },
-    "Helicrash": {
-        "limite": None,
-        "emoji": "🚁",
-        "acoes": [
-            "🚁 Helicrash (13h)",
-            "🚁 Helicrash (15h)",
-            "🚁 Helicrash (22h)",
-            "🚁 Helicrash (02h)"
-        ]
-    }
+    "Fleeca": {"limite": 4, "emoji": "🏦", "acoes": ["Banco Fleeca - Rota 68", "Banco Fleeca - Chaves", "Banco Fleeca - Praia", "Banco Fleeca - Shopping"]},
+    "Banco Central": {"limite": 1, "emoji": "🏛️", "acoes": ["Banco Central Com Refém", "Banco Central Sem Refém"]},
+    "Joalheria": {"limite": 5, "emoji": "💎", "acoes": ["Joalheria"]},
+    "Banco de Paleto": {"limite": 1, "emoji": "🏦", "acoes": ["Banco de Paleto"]},
+    "Nióbio": {"limite": 1, "emoji": "⚗️", "acoes": ["Nióbio"]},
+    "Lojas": {"limite": None, "emoji": "🏪", "acoes": ["Loja de Armas (Ammunation)", "Loja de Bebidas", "Loja de Departamento"]},
+    "Ações de Rua": {"limite": None, "emoji": "🎯", "acoes": ["Mergulhador", "Grapeseed", "Companhia de Gás", "Life Invader", "Aeroporto de Sucata"]},
+    "Carro-Forte": {"limite": None, "emoji": "🚛", "acoes": ["Carro Forte - Açougue", "Carro Forte - Faculdade", "Carro Forte - Grove Street"]},
+    "Bahamas": {"limite": None, "emoji": "🏝️", "acoes": [
+        "Banco Bahamas", "Burgueshot (Bahamas)", "Refinaria (Bahamas)",
+        "Lan House - (Bahamas)", "Lan House - Jersey", "Lan House - Brooklyn", "Lan House - Manhattan",
+        "Museu (Bahamas)", "Registradora (Bahamas)", "Caixa Eletrônico (Bahamas)", "Loja de Armas (Bahamas)"
+    ]},
+    "Helicrash": {"limite": None, "emoji": "🚁", "acoes": ["🚁 Helicrash (13h)", "🚁 Helicrash (15h)", "🚁 Helicrash (22h)", "🚁 Helicrash (02h)"]}
 }
-
 # ────────────────────────────────────────────────────────────────────────────────
 # CONSTANTE: LIMITES_ACOES_ESPECIFICOS
 # ────────────────────────────────────────────────────────────────────────────────
@@ -8132,7 +8071,8 @@ REGRAS_ACOES = {
             "👥 Jogadores membros (setados) só poderão participar junto da sua própria facção/grupo.",
             "👤 Jogadores sem set podem formar grupos entre si, mas deverão usar uma roupa igual.",
             "💉 A reanimação é permitida somente após o término completo da ação.",
-            "🚫 Proibido a utilização de GRANADEIRA."
+            "🚫 Proibido a utilização de GRANADEIRA.",
+            "🚫 Proibido DRIVE-BY."
         ]
     },
     "🚁 Helicrash (15h)": {
@@ -8144,7 +8084,8 @@ REGRAS_ACOES = {
             "👥 Jogadores membros (setados) só poderão participar junto da sua própria facção/grupo.",
             "👤 Jogadores sem set podem formar grupos entre si, mas deverão usar uma roupa igual.",
             "💉 A reanimação é permitida somente após o término completo da ação.",
-            "🚫 Proibido a utilização de GRANADEIRA."
+            "🚫 Proibido a utilização de GRANADEIRA.",
+            "🚫 Proibido DRIVE-BY."
         ]
     },
     "🚁 Helicrash (22h)": {
@@ -8156,7 +8097,8 @@ REGRAS_ACOES = {
             "👥 Jogadores membros (setados) só poderão participar junto da sua própria facção/grupo.",
             "👤 Jogadores sem set podem formar grupos entre si, mas deverão usar uma roupa igual.",
             "💉 A reanimação é permitida somente após o término completo da ação.",
-            "🚫 Proibido a utilização de GRANADEIRA."
+            "🚫 Proibido a utilização de GRANADEIRA.",
+            "🚫 Proibido DRIVE-BY."
         ]
     },
     "🚁 Helicrash (02h)": {
@@ -8168,7 +8110,8 @@ REGRAS_ACOES = {
             "👥 Jogadores membros (setados) só poderão participar junto da sua própria facção/grupo.",
             "👤 Jogadores sem set podem formar grupos entre si, mas deverão usar uma roupa igual.",
             "💉 A reanimação é permitida somente após o término completo da ação.",
-            "🚫 Proibido a utilização de GRANADEIRA."
+            "🚫 Proibido a utilização de GRANADEIRA.",
+            "🚫 Proibido DRIVE-BY."
         ]
     },
     "Banco Bahamas": {
@@ -8214,6 +8157,7 @@ REGRAS_ACOES = {
             "🔫 **Armamento:** Mínimo SMG.",
             "🤝 **Negociação:** Obrigatória.",
             "👤 **Refém:** Opcional.",
+            "📌 Tetichão obrigatório.",
             "📌 Limite de 4 pessoas dentro da Lan House."
         ],
         "is_bahamas": True
@@ -8226,6 +8170,7 @@ REGRAS_ACOES = {
             "🔫 **Armamento:** Mínimo SMG.",
             "🤝 **Negociação:** Obrigatória.",
             "👤 **Refém:** Opcional.",
+            "📌 Tetichão obrigatório.",
             "📌 Limite de 4 pessoas dentro da Lan House."
         ],
         "is_bahamas": True
@@ -8238,6 +8183,7 @@ REGRAS_ACOES = {
             "🔫 **Armamento:** Mínimo SMG.",
             "🤝 **Negociação:** Obrigatória.",
             "👤 **Refém:** Opcional.",
+            "📌 Tetichão obrigatório.",
             "📌 Limite de 4 pessoas dentro da Lan House."
         ],
         "is_bahamas": True
@@ -8250,9 +8196,34 @@ REGRAS_ACOES = {
             "🔫 **Armamento:** Mínimo SMG.",
             "🤝 **Negociação:** Obrigatória.",
             "👤 **Refém:** Opcional.",
+            "📌 Tetichão obrigatório.",
             "📌 Limite de 4 pessoas dentro da Lan House."
         ],
         "is_bahamas": True
+    },
+    "Registradora (Bahamas)": {
+        "regras": [
+            "👥 **Máximo de bandidos:** 6.",
+            "👮 **Máximo de policiais:** 6.",
+            "🔫 **Armamento:** Qualquer tipo permitido."
+        ], "is_bahamas": True
+    },
+    "Caixa Eletrônico (Bahamas)": {
+        "regras": [
+            "👥 **Máximo de bandidos:** 6.",
+            "👮 **Máximo de policiais:** 6.",
+            "🔫 **Armamento:** Qualquer tipo permitido."
+        ], "is_bahamas": True
+    },
+    "Loja de Armas (Bahamas)": {
+        "regras": [
+            "👥 **Mínimo de bandidos:** 2.",
+            "👥 **Máximo de bandidos:** 3.",
+            "👮 **Máximo de policiais:** 3.",
+            "🔫 **Armamento:** Pistolas (exceto Magnum e AP-Pistol).",
+            "🤝 **Negociação:** Obrigatória.",
+            "🚫 **Refém:** Proibido."
+        ], "is_bahamas": True
     },
     "Museu (Bahamas)": {
         "regras": [
@@ -8464,6 +8435,69 @@ class FecharButton(discord.ui.Button):
             pass
 
 # ────────────────────────────────────────────────────────────────────────────────
+# FUNÇÃO: criar_acao_com_cooldown_v818
+# ────────────────────────────────────────────────────────────────────────────────
+async def criar_acao_com_cooldown_v818(tipo, autor):
+    """Reserva por tipo em PostgreSQL; impede dois puxadores simultâneos.
+
+    Retorna (id, segundos_restantes, erro), sem criar ação quando bloqueada.
+    Helicrash permanece com fluxo original: somente regras atualizadas.
+    """
+    if tipo in ACOES_HELICRASH:
+        acao_id = await salvar_acao_db(tipo, autor)
+        return (acao_id, 0, None if acao_id else "Não foi possível registrar Helicrash.")
+    pool = await get_pool()
+    if not pool:
+        return (None, 0, "Banco de dados indisponível.")
+    try:
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                # A reserva é feita pela ação exata. Cidades e variações ficam independentes.
+                categoria = ACAO_PARA_CATEGORIA.get(tipo)
+                grupo = next((v for v in GRUPOS_LIMITE_COMPARTILHADO.values() if tipo in v['acoes']), None)
+                if grupo:
+                    limite = grupo['limite']
+                    conjunto = grupo['acoes']
+                elif tipo in LIMITES_ACOES_ESPECIFICOS:
+                    limite = LIMITES_ACOES_ESPECIFICOS[tipo]
+                    conjunto = [tipo]
+                elif categoria and CATEGORIAS_ACOES[categoria]['limite'] is not None:
+                    limite = CATEGORIAS_ACOES[categoria]['limite']
+                    conjunto = CATEGORIAS_ACOES[categoria]['acoes']
+                else:
+                    limite = None
+                    conjunto = []
+                if limite is not None:
+                    chave_limite = 'limite:' + ':'.join(sorted(conjunto))
+                    await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1), 442)", chave_limite)
+                    qtd = await conn.fetchval(
+                        "SELECT COUNT(*) FROM acoes_semana WHERE tipo = ANY($1::text[]) "
+                        "AND status='concluida' AND resultado IN ('ganhou','perdeu') "
+                        "AND data > NOW() - INTERVAL '7 days'", conjunto
+                    )
+                    if qtd >= limite:
+                        return (None, 0, f"Limite semanal atingido: {qtd}/{limite}.")
+                await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1), 442)", tipo)
+                instante = agora_db()
+                ultimo = await conn.fetchval(
+                    "SELECT MAX(data) FROM acoes_semana WHERE tipo=$1 AND data <= $2", tipo, instante
+                )
+                if ultimo is not None:
+                    restante = int((ultimo + timedelta(hours=1) - instante).total_seconds())
+                    if restante > 0:
+                        return (None, restante, None)
+                # Confere limite novamente sob transação. O limite já é testado na UI.
+                acao_id = await conn.fetchval(
+                    "INSERT INTO acoes_semana (tipo, data, autor, status) "
+                    "VALUES ($1,$2,$3,'aberta') RETURNING id",
+                    tipo, instante, str(autor)
+                )
+                return (acao_id, 0, None)
+    except Exception as e:
+        logger.error("❌ PATCH 018: falha ao reservar ação %s: %s", tipo, e, exc_info=True)
+        return (None, 0, "Falha ao registrar a ação. Nenhuma nova ação foi confirmada.")
+
+# ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: SelecionarAcaoView
 # ────────────────────────────────────────────────────────────────────────────────
 # ────────────────────────────────────────────────────────────────────────────────
@@ -8538,13 +8572,24 @@ class SelecionarAcaoView(discord.ui.View):
             await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
             return
 
-        acao_id = await salvar_acao_db(acao_tipo, interaction.user.id)
+        acao_id, segundos_restantes, erro_cadastro = await criar_acao_com_cooldown_v818(acao_tipo, interaction.user.id)
+        if segundos_restantes:
+            minutos, segundos = divmod(segundos_restantes + 59, 60)
+            await interaction.followup.send(
+                f"⏳ **{acao_tipo}** está em cooldown.\n"
+                f"A mesma ação só pode ser puxada novamente após 1 hora.\n"
+                f"**Tempo restante:** {minutos} minuto(s).", ephemeral=True
+            )
+            return
+        if not acao_id:
+            await interaction.followup.send(f"❌ {erro_cadastro or 'Não foi possível registrar a ação.'}", ephemeral=True)
+            return
         regras_data = REGRAS_ACOES.get(acao_tipo, {"regras": ["📌 Regras não definidas para esta ação."]})
         regras = regras_data.get("regras", [])
         is_bahamas = regras_data.get("is_bahamas", False)
         cor = 0xe67e22 if "Helicrash" in acao_tipo else 0x3498db
         emoji = "🚁" if "Helicrash" in acao_tipo else "🎯"
-        if "Bahamas" in acao_tipo:
+        if is_bahamas:
             emoji = "🏝️"
             cor = 0x1abc9c
         if "Banco" in acao_tipo:
@@ -9852,86 +9897,95 @@ async def enviar_painel_acoes(guild):
     pool = await get_pool()
     if not pool:
         return
-
     async with pool.acquire() as conn:
-        rows = await conn.fetch("SELECT tipo, COUNT(*) as qtd FROM acoes_semana WHERE status = 'concluida' AND (resultado = 'ganhou' OR resultado = 'perdeu') AND data > NOW() - INTERVAL '7 days' GROUP BY tipo")
-    feitas = {r["tipo"]: r["qtd"] for r in rows}
+        rows = await conn.fetch(
+            "SELECT tipo, COUNT(*) AS qtd FROM acoes_semana "
+            "WHERE status = 'concluida' AND resultado IN ('ganhou','perdeu') "
+            "AND data > NOW() - INTERVAL '7 days' GROUP BY tipo"
+        )
+        ultimas = await conn.fetch(
+            "SELECT tipo, MAX(data) AS ultima FROM acoes_semana "
+            "WHERE status <> 'cancelada' AND data > $1 GROUP BY tipo",
+            agora_db() - timedelta(hours=1)
+        )
+    feitas = {r['tipo']: int(r['qtd']) for r in rows}
+    ultimas_por_tipo = {r['tipo']: r['ultima'] for r in ultimas}
+    agora_atual = agora_db()
 
-    total_geral_feitas = 0
-    total_geral_meta = 0
-    
-    texto_bahamas = ""
-    for acao, limite in LIMITES_ACOES_ESPECIFICOS.items():
-        if "Bahamas" in acao or "Museu" in acao:
-            qtd_feita = feitas.get(acao, 0)
-            restante = max(0, limite - qtd_feita)
-            status = "✅ COMPLETO" if qtd_feita >= limite else f"⏳ {restante} rest."
-            texto_bahamas += f"• {acao[:15]}: {qtd_feita}/{limite} {status}\n"
-            total_geral_feitas += qtd_feita
-            total_geral_meta += limite
+    def situacao(nome):
+        ultima = ultimas_por_tipo.get(nome)
+        if ultima and nome not in ACOES_HELICRASH:
+            restante = int((ultima + timedelta(hours=1) - agora_atual).total_seconds())
+            if restante > 0:
+                return f" ⏳ {max(1, (restante + 59)//60)}min"
+        return ""
 
-    for grupo_nome, grupo_dados in GRUPOS_LIMITE_COMPARTILHADO.items():
-        acoes_grupo = grupo_dados["acoes"]
-        limite = grupo_dados["limite"]
-        qtd_feita = sum(feitas.get(acao, 0) for acao in acoes_grupo)
-        restante = max(0, limite - qtd_feita)
-        status = "✅" if qtd_feita >= limite else f"⏳ {restante} rest."
-        texto_bahamas += f"• {grupo_nome}: {qtd_feita}/{limite} {status}\n"
-        total_geral_feitas += qtd_feita
-        total_geral_meta += limite
+    def linha(nome, emoji="🎯"):
+        qtd = feitas.get(nome, 0)
+        return f"• {emoji} {nome}: {qtd}{situacao(nome)}"
 
-    texto_complexo = ""
-    for categoria, dados in CATEGORIAS_ACOES.items():
-        if categoria == "Bahamas":
-            continue
-        limite = dados["limite"]
-        acoes = dados["acoes"]
-        emoji = dados["emoji"]
-        qtd_feita = sum(feitas.get(acao, 0) for acao in acoes)
-        total_geral_feitas += qtd_feita
-        
+    def grupo(nome, dados):
+        qtd = sum(feitas.get(a,0) for a in dados['acoes'])
+        limite = dados['limite']
         if limite is None:
-            texto_complexo += f"• {emoji} {categoria[:12]}: {qtd_feita} (ILIMITADO)\n"
-        else:
-            total_geral_meta += limite
-            restante = max(0, limite - qtd_feita)
-            status = "✅" if qtd_feita >= limite else f"⏳ {restante} rest."
-            texto_complexo += f"• {emoji} {categoria[:12]}: {qtd_feita}/{limite} {status}\n"
+            return f"**{dados['emoji']} {nome}** — {qtd} ações registradas"
+        restante = max(0, limite-qtd)
+        return f"**{dados['emoji']} {nome}** — {qtd}/{limite} · {restante} restantes"
+
+    complexo = []
+    for nome, dados in CATEGORIAS_ACOES.items():
+        if nome in ('Bahamas', 'Helicrash'):
+            continue
+        complexo.append(grupo(nome, dados))
+        for acao in dados['acoes']:
+            complexo.append(linha(acao, dados['emoji']))
+
+    bahamas = []
+    for acao, limite in LIMITES_ACOES_ESPECIFICOS.items():
+        qtd = feitas.get(acao, 0)
+        bahamas.append(f"**🏦 {acao}** — {qtd}/{limite} · {max(0, limite-qtd)} restantes{situacao(acao)}")
+    for nome, dados in GRUPOS_LIMITE_COMPARTILHADO.items():
+        qtd = sum(feitas.get(a,0) for a in dados['acoes'])
+        bahamas.append(f"**💻 {nome}** — {qtd}/{dados['limite']} · {max(0,dados['limite']-qtd)} restantes")
+        for acao in dados['acoes']:
+            bahamas.append(linha(acao,"💻"))
+    for acao in CATEGORIAS_ACOES['Bahamas']['acoes']:
+        if acao in LIMITES_ACOES_ESPECIFICOS or any(acao in v['acoes'] for v in GRUPOS_LIMITE_COMPARTILHADO.values()):
+            continue
+        bahamas.append(linha(acao,'🏝️'))
+
+    # Ações sem limite não entram no denominador do progresso semanal.
+    total_meta = sum(d['limite'] for nome,d in CATEGORIAS_ACOES.items() if d['limite'] is not None)
+    total_meta += sum(LIMITES_ACOES_ESPECIFICOS.values())
+    total_meta += sum(d['limite'] for d in GRUPOS_LIMITE_COMPARTILHADO.values())
+    total_feitas = sum(
+        sum(feitas.get(acao,0) for acao in dados['acoes'])
+        for nome,dados in CATEGORIAS_ACOES.items() if dados['limite'] is not None
+    )
+    total_feitas += sum(feitas.get(a,0) for a in LIMITES_ACOES_ESPECIFICOS)
+    total_feitas += sum(sum(feitas.get(a,0) for a in g['acoes']) for g in GRUPOS_LIMITE_COMPARTILHADO.values())
+    percent = min(100,int(100*total_feitas/total_meta)) if total_meta else 0
+    barra = '▓' * (percent//10) + '░' * (10-percent//10)
+    helicrash = CATEGORIAS_ACOES['Helicrash']
+    qtd_heli = sum(feitas.get(a,0) for a in helicrash['acoes'])
 
     embed = discord.Embed(
-        title="",
-        description=(
-            "# ⚔️ CENTRAL DE AÇÕES\n"
-            "**▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬**\n\n"
-            "> 🛡️ **SISTEMA:** `ESCALAÇÕES`\n"
-            "> 📌 **STATUS:** `🟢 OPERACIONAL`\n"
-            "> 👤 **ACESSO:** `TODOS OS MEMBROS`\n\n"
-            "**▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬**\n\n"
-        ),
-        color=0xC0392B, # Vermelho Sangue
-        timestamp=agora()
+        title="⚔️ CENTRAL DE AÇÕES",
+        description="🛡️ **SISTEMA:** `ESCALAÇÕES`\n📌 **STATUS:** 🟢 OPERACIONAL\n"
+                    "👤 **ACESSO:** TODOS OS MEMBROS\n"
+                    "⏱️ **COOLDOWN:** 60 minutos por ação, exceto Helicrash (mantido)\n\n"
+                    "**🏙️ AÇÕES DO COMPLEXO**\n" + "\n".join(complexo) + "\n\n"
+                    "**🏝️ AÇÕES DE BAHAMAS**\n" + "\n".join(bahamas) + "\n\n"
+                    f"**🚁 HELICRASH**\n{qtd_heli} eventos registrados\n\n"
+                    f"**📊 PROGRESSO SEMANAL**\n{total_feitas}/{total_meta} ações realizadas\n"
+                    f"`{barra}` {percent}%",
+        color=0xC0392B, timestamp=agora()
     )
     embed.set_author(name="🕴️ VDR 442 • AÇÕES", icon_url=bot.user.display_avatar.url if bot.user else None)
     embed.set_thumbnail(url=bot.user.display_avatar.url if bot.user else None)
-
-    if texto_complexo:
-        embed.description += f"### 🏙️ LIMITES DO COMPLEXO\n```yaml\n{texto_complexo.strip()}\n```\n\n"
-    if texto_bahamas:
-        embed.description += f"### 🏝️ LIMITES DE BAHAMAS\n```yaml\n{texto_bahamas.strip()}\n```\n\n"
-
-    texto_progresso = ""
-    if total_geral_meta > 0:
-        porcentagem = int((total_geral_feitas / total_geral_meta) * 100)
-        barra_p = "▓" * int((porcentagem / 100) * 10) + "░" * (10 - int((porcentagem / 100) * 10))
-        texto_progresso = f"{total_geral_feitas}/{total_geral_meta} ações realizadas\n{barra_p} {porcentagem}%"
-
-    embed.description += "**▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬**\n\n"
-    embed.description += f"### 📊 PROGRESSO GERAL DA SEMANA\n```yaml\n{texto_progresso if texto_progresso else 'Nenhuma meta de ação definida'}\n```\n"
-    
     embed.set_footer(text=f"🛡️ VDR 442 • Atualizado em {agora().strftime('%d/%m/%Y às %H:%M')}", icon_url=bot.user.display_avatar.url if bot.user else None)
+    await enviar_ou_atualizar_painel("painel_acoes", CANAL_ESCALACOES_ID, embed, PainelAcoesView())
 
-    view = PainelAcoesView()
-    await enviar_ou_atualizar_painel("painel_acoes", CANAL_ESCALACOES_ID, embed, view)
 # ════════════════════════════════════════════════════════════════════════════════
 # ║  FIM DO BLOCO 11                                                            ║
 # ════════════════════════════════════════════════════════════════════════════════
