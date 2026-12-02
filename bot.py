@@ -1,5 +1,5 @@
 #════════════════════════════════════════════════════════════════════════════════
-# ║  BOT VDR V8.19.0 — PATCH 019 COMPLETO E ORGANIZADO                                      ║
+# ║  BOT VDR V8.21.0 — PATCH 021 COMPLETO E ORGANIZADO                                      ║
 # ║  Vida Rasa 442 • Sistema de Gerenciamento                                  ║
 # ════════════════════════════════════════════════════════════════════════════════
 # ║  01. Configurações Globais                                                 ║
@@ -97,8 +97,8 @@ bot = commands.Bot(command_prefix="!", intents=discord.Intents.all())
 # ────────────────────────────────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO, handlers=[logging.StreamHandler(sys.stdout)])
 logger = logging.getLogger('VDR_BOT_V8')
-VERSAO_BOT = 'V8.19.0'  # PATCH 019 — identificação abrangente de itens do baú
-PATCH_ATUAL = 'PATCH 019'
+VERSAO_BOT = 'V8.21.0'  # PATCH 021 — cadastro de item ausente e retirada atômica
+PATCH_ATUAL = 'PATCH 021'
 
 # ────────────────────────────────────────────────────────────────────────────────
 # 1.2 — TOKENS E VARIÁVEIS DE AMBIENTE
@@ -7109,83 +7109,139 @@ def canonicalizar_item_bau_v810(nome):
 # FUNÇÃO: interpretar_item_bau_v819 — PATCH 019 (contexto, variações e similaridade)
 # ────────────────────────────────────────────────────────────────────────────────
 def interpretar_item_bau_v819(nome, itens_existentes=()):
-    """Identifica sinônimos sem confundir arma com munição. Retorna (nome, aviso).
+    """PATCH 020: interpreta nomes contra TODO o catálogo real, sem adivinhar variantes.
 
-    Similaridade duvidosa não é resolvida por adivinhação: gera erro claro.
+    Retorna (chave_de_estoque, aviso). Mantém a grafia exata do banco quando
+    o item já existe, inclusive acentos e maiúsculas.
     """
     bruto = str(nome or '').strip()
-    chave = normalizar_texto(bruto).lower()
-    chave = re.sub(r'[_(),;:]+', ' ', chave)
-    chave = re.sub(r'\s+', ' ', chave).strip(' .,-')
-    chave = re.sub(r'\b(?:de|do|da|dos|das|uma|um|uns|umas)\b', ' ', chave)
-    chave = re.sub(r'\s+', ' ', chave).strip()
-    if not chave or not re.search(r'[a-z]', chave):
-        raise ValueError('Nome de item vazio ou inválido.')
-    termos = chave.split()
-    # Acentuação e gírias frequentes de munições; não confundir PT/Five arma com bala.
-    termos_municao = {'muni', 'munis', 'municao', 'municoes', 'municaos', 'munisoes',
-                      'munisao', 'munisao', 'munisaum', 'municao', 'municao', 'bala', 'balas',
-                      'cartucho', 'cartuchos', 'municaoze', 'municoe'}
-    termos_arma_pt = {'pt', 'pts', 'five', 'fiv', 'five7', 'fiveseven', '5.7', '57', 'pistola', 'pistolas'}
-    termos_arma_sub = {'sub', 'subs', 'smg', 'submetralhadora', 'submetralhadoras'}
-    termos_fuzil = {'fuzil', 'fuzis', 'ak', 'm4', 'rifle', 'carabina'}
-    termos_escopeta = {'escopeta', 'escopetas', 'shotgun', 'calibre12'}
-    # fuzzy palavra curta só com erro mínimo, sem forçar correspondência indevida.
-    def contem(termos_alvo):
-        return any(t in termos_alvo for t in termos)
-    indicio_muni = contem(termos_municao) or any(
-        difflib.SequenceMatcher(None, t, 'municao').ratio() >= 0.77
-        for t in termos if len(t) >= 5
-    )
-    if indicio_muni:
-        if contem(termos_arma_sub):
-            return 'municao sub', None
-        if contem(termos_fuzil):
-            return 'municao fuzil', None
-        if contem(termos_escopeta):
-            return 'municao escopeta', None
-        if 'sniper' in termos or 'snipe' in termos:
-            return 'municao sniper', None
-        if contem(termos_arma_pt):
-            return 'municao pt', None
-        # Se houver erro em PT/Five, considerar apenas quando inequivocamente parecido.
-        if any(difflib.SequenceMatcher(None, t, 'five').ratio() >= 0.75
-               or difflib.SequenceMatcher(None, t, 'pistola').ratio() >= 0.80
-               for t in termos if len(t) >= 3):
-            return 'municao pt', None
-        return 'municao', None
-    if contem(termos_arma_pt) and not any(t in termos for t in ('cabo', 'placa', 'kit')):
-        return 'pt', None
-    if chave in ('municao', 'municoes', 'muni', 'munis'):
-        return 'municao', None
+    if not bruto:
+        raise ValueError('Nome do item vazio.')
+
+    def limpar(valor):
+        valor = normalizar_texto(valor).lower().replace('_', ' ')
+        valor = re.sub(r'[^a-z0-9.]+', ' ', valor)
+        return re.sub(r'\s+', ' ', valor).strip()
+
+    ignorar = {'de', 'do', 'da', 'dos', 'das', 'o', 'a', 'os', 'as',
+               'um', 'uma', 'uns', 'umas', 'para', 'tipo'}
+    sinonimos = {
+        'kits': 'kit', 'kitss': 'kit', 'reparos': 'reparo',
+        'repair': 'reparo', 'repairkit': 'reparo',
+        'epica': 'epico', 'epicas': 'epico', 'epicos': 'epico',
+        'lendaria': 'lendario', 'lendarias': 'lendario',
+        'lendarios': 'lendario', 'avancada': 'avancado',
+        'avancadas': 'avancado', 'avancados': 'avancado',
+        'munis': 'municao', 'muni': 'municao', 'municoes': 'municao',
+        'munisao': 'municao', 'munisoes': 'municao', 'munisaum': 'municao',
+        'municaos': 'municao', 'munic': 'municao',
+        'embalagens': 'embalagem', 'capsulas': 'capsula',
+        'polvoras': 'polvora', 'placas': 'placa',
+        'fives': 'pt', 'five': 'pt', 'fiv': 'pt', 'fiveseven': 'pt',
+        'five7': 'pt', 'pistolas': 'pt', 'pistola': 'pt', 'pts': 'pt',
+        'subs': 'sub', 'smg': 'sub', 'fuzis': 'fuzil',
+    }
+    qualificadores = {'epico', 'lendario', 'avancado', 'basico', 'comum',
+                      'raro', 'especial', 'premium', 'simples', 'reforcado',
+                      'grande', 'pequeno', 'medio', 'pesado', 'leve'}
+
+    def tokens(valor):
+        orig = [x for x in limpar(valor).split() if x not in ignorar]
+        resultado = []
+        for t in orig:
+            t = sinonimos.get(t, t)
+            if t.endswith('s') and len(t) > 4 and t[:-1] not in qualificadores:
+                # Singular genérico apenas quando não há um sinônimo explícito.
+                t = t[:-1]
+            resultado.append(t)
+        return list(dict.fromkeys(resultado))
+
+    chave = limpar(bruto)
+    if not chave or not any(c.isalpha() for c in chave):
+        raise ValueError('Nome do item inválido.')
+    inventario = sorted({str(x) for x in itens_existentes if str(x).strip()})
     canon = canonicalizar_item_bau_v810(chave)
-    # Nomes existentes têm prioridade para itens personalizados: evita criar variações.
-    inventario = sorted(set(str(i) for i in itens_existentes if str(i).strip()))
-    normalizados = {i: normalizar_texto(i).strip() for i in inventario}
-    if canon in inventario:
-        return canon, None
-    if canon in normalizados.values():
-        return next(i for i, n in normalizados.items() if n == canon), None
-    alvos = sorted(set(inventario + list(_BAU_ALIASES_CONFIAVEIS_V819)))
-    # Faz fuzzy no nome escrito (e no canon) para capturar erros humanos comuns.
-    resultados = {}
-    for candidato in alvos:
-        normal = normalizar_texto(candidato).lower().strip()
-        if not normal:
+    # Preserva PT/Five e as famílias de munições como itens diferentes.
+    termos = set(tokens(chave))
+    if 'municao' in termos:
+        if 'pt' in termos or '5.7' in termos or '57' in termos:
+            canon = 'municao pt'
+        elif 'sub' in termos or 'submetralhadora' in termos:
+            canon = 'municao sub'
+        elif 'fuzil' in termos or 'rifle' in termos or 'ak' in termos:
+            canon = 'municao fuzil'
+        elif 'escopeta' in termos or 'shotgun' in termos:
+            canon = 'municao escopeta'
+        elif 'sniper' in termos:
+            canon = 'municao sniper'
+        elif len(termos) == 1:
+            canon = 'municao'
+    elif termos == {'pt'} or termos == {'5.7'} or termos == {'57'}:
+        canon = 'pt'
+    elif termos == {'sub'}:
+        canon = 'sub'
+
+    # 1. Exato, normalizado, ou sinônimo explícito: não exige aproximação.
+    exatos = [i for i in inventario if limpar(i) == chave]
+    if len(exatos) == 1:
+        return exatos[0], (f'{bruto} → {exatos[0]}' if bruto != exatos[0] else None)
+    if len(exatos) > 1:
+        raise ValueError('Há itens com o mesmo nome normalizado; peça revisão do cadastro.')
+
+    equivalentes = [i for i in inventario if canonicalizar_item_bau_v810(i) == canon]
+    if len(equivalentes) == 1:
+        return equivalentes[0], (f'{bruto} → {equivalentes[0]}' if limpar(bruto) != limpar(equivalentes[0]) else None)
+    if len(equivalentes) > 1:
+        raise ValueError('Múltiplos itens equivalentes no estoque: ' + ', '.join(equivalentes[:4]))
+
+    # 2. Busca por palavras relevantes, mesmo se faltarem palavras no meio.
+    # Não substitui qualificadores: épico jamais deve virar lendário.
+    entrada = tokens(chave)
+    candidatos = []
+    for item in inventario:
+        alvo = tokens(item)
+        if not alvo:
             continue
-        pontuacao = max(difflib.SequenceMatcher(None, chave, normal).ratio(),
-                        difflib.SequenceMatcher(None, canon, normal).ratio())
-        if pontuacao >= 0.79 and abs(len(chave)-len(normal)) <= max(5, len(chave)//2):
-            destino = _BAU_ALIASES_CONFIAVEIS_V819.get(candidato, candidato)
-            resultados[destino] = max(resultados.get(destino, 0), pontuacao)
-    ordenados = sorted(resultados.items(), key=lambda x: -x[1])
-    if ordenados and ordenados[0][1] >= 0.85:
-        if len(ordenados) > 1 and ordenados[0][1] - ordenados[1][1] < 0.085:
-            raise ValueError('Nome ambíguo: ' + bruto + ' (pode ser ' + ', '.join(x[0] for x in ordenados[:3]) + '). Especifique o item.')
-        destino = canonicalizar_item_bau_v810(ordenados[0][0])
-        return destino, f'{bruto} → {destino}' if destino != chave else None
-    # Não inventar nomes novos em saída; entradas customizadas ficam permitidas,
-    # porém o chamador decide conforme operacao.
+        qe = set(entrada) & qualificadores
+        qa = set(alvo) & qualificadores
+        if qe and (qe != qa):
+            continue
+        if qa and qe and qa != qe:
+            continue
+        correspondentes = set()
+        valores = []
+        for termo in entrada:
+            if termo in alvo:
+                correspondentes.add(termo)
+                valores.append(1.0)
+                continue
+            if len(termo) < 4:
+                valores.append(0.0)
+                continue
+            similar = max((difflib.SequenceMatcher(None, termo, t).ratio()
+                           for t in alvo if len(t) >= 4), default=0.0)
+            valores.append(similar if similar >= (0.84 if len(termo) >= 6 else 0.88) else 0.0)
+        if not valores or min(valores) < 0.84:
+            continue  # todo termo escrito tem que estar explicado pelo item
+        cobertura = sum(valores) / len(valores)
+        precisao = min(1.0, len(entrada) / len(alvo))
+        score = 0.76 * cobertura + 0.24 * precisao
+        # Não decidir com base em um termo genérico quando houver variantes.
+        candidatos.append((score, item))
+
+    candidatos.sort(key=lambda x: (-x[0], x[1]))
+    if candidatos:
+        melhor, item = candidatos[0]
+        rivais = [nome for nota, nome in candidatos[1:] if melhor - nota < 0.08]
+        if rivais or (len(entrada) == 1 and len(tokens(item)) > 1
+                      and entrada[0] not in qualificadores):
+            raise ValueError('Nome ambíguo: ' + bruto + '. Possibilidades: ' +
+                             ', '.join([item] + rivais[:3]) + '. Informe mais detalhes.')
+        if melhor >= 0.85:
+            return item, f'{bruto} → {item}' if limpar(bruto) != limpar(item) else None
+
+    # 3. Sem item existente: só entradas podem criar nomes novos.
+    # Na saída o chamador bloqueará nomes ausentes do estoque.
     return canon, None
 
 
@@ -7273,24 +7329,65 @@ async def migrar_nomes_bau_v810():
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: processar_lote_bau_v810 — PATCH 001-C/F
 # ────────────────────────────────────────────────────────────────────────────────
-async def processar_lote_bau_v810(tipo, itens, membro, observacao=None):
-    """Aplica TODOS os itens ou nenhum, evitando saídas sem saldo e logs falsos."""
-    if tipo not in ('entrou','saiu'):
+async def processar_lote_bau_v810(tipo, itens, membro, observacao=None,
+                                   saldos_iniciais=None, retornar_cadastros=False):
+    """PATCH 021: cadastro inicial e retirada no MESMO commit, com histórico normal.
+
+    saldos_iniciais contém o total físico ANTES da retirada, só para itens ausentes.
+    Nunca duplica a entrada se outro membro cadastrou o item primeiro.
+    """
+    if tipo not in ('entrou', 'saiu'):
         raise ValueError('Tipo de movimentação inválido.')
+    if saldos_iniciais and tipo != 'saiu':
+        raise ValueError('Cadastro durante retirada exige uma saída.')
     pool = await get_pool()
     if not pool:
         raise RuntimeError('PostgreSQL indisponível.')
-    canonicos = {}
+    entradas = {}
     for item, quantidade in itens.items():
-        chave = canonicalizar_item_bau_v810(item)
+        item = str(item or '').strip()
         quantidade = int(quantidade)
-        if not chave or quantidade <= 0:
+        if not item or quantidade <= 0:
             raise ValueError(f'Quantidade/nome inválidos: {item}')
-        canonicos[chave] = canonicos.get(chave, 0) + quantidade
-    if not canonicos:
+        entradas[item] = entradas.get(item, 0) + quantidade
+    if not entradas:
         raise ValueError('Nenhum item informado.')
+    iniciais = {}
+    for item, quantidade in (saldos_iniciais or {}).items():
+        item = str(item or '').strip()
+        if item not in entradas:
+            raise ValueError('Cadastro inicial de item que não está na retirada.')
+        quantidade = int(quantidade)
+        if quantidade < entradas[item] or quantidade <= 0:
+            raise ValueError(f'Saldo inicial de {item} deve ser no mínimo {entradas[item]}.')
+        iniciais[item] = quantidade
+    cadastros_realizados = {}
     async with pool.acquire() as conn:
         async with conn.transaction():
+            await conn.execute('SELECT pg_advisory_xact_lock(442, 10020)')
+            linhas = await conn.fetch('SELECT item_nome FROM bau_estoque ORDER BY item_nome FOR UPDATE')
+            nomes_db = {r['item_nome'] for r in linhas}
+            canonicos = {}
+            for original, quantidade in entradas.items():
+                # A resolução é refeita sobre o estoque real, protegido pelo lock.
+                # Assim um item cadastrado simultaneamente não vira outro item.
+                chave, _ = interpretar_item_bau_v819(original, nomes_db)
+                if not chave or len(chave) > 100:
+                    raise ValueError('Nome inválido ou maior que 100 caracteres: ' + original)
+                if tipo == 'saiu' and chave not in nomes_db:
+                    if original not in iniciais:
+                        raise ValueError('Item não cadastrado: ' + original + '. Informe o saldo físico inicial.')
+                    inicial = iniciais[original]
+                    # Entrada normal no banco, não uma compra nem um tipo especial.
+                    await conn.execute('''INSERT INTO bau_estoque(item_nome,quantidade,ultima_atualizacao)
+                        VALUES($1,$2,NOW())''', chave, inicial)
+                    await conn.execute('''INSERT INTO bau_movimentacoes
+                        (tipo,item_nome,quantidade,membro,observacao,data)
+                        VALUES('entrou',$1,$2,$3,$4,NOW())''', chave, inicial, membro,
+                        observacao)
+                    nomes_db.add(chave)
+                    cadastros_realizados[chave] = inicial
+                canonicos[chave] = canonicos.get(chave, 0) + quantidade
             for nome, quantidade in sorted(canonicos.items()):
                 if tipo == 'entrou':
                     await conn.execute('''INSERT INTO bau_estoque(item_nome,quantidade,ultima_atualizacao)
@@ -7305,7 +7402,10 @@ async def processar_lote_bau_v810(tipo, itens, membro, observacao=None):
                 await conn.execute('''INSERT INTO bau_movimentacoes
                     (tipo,item_nome,quantidade,membro,observacao,data)
                     VALUES($1,$2,$3,$4,$5,NOW())''', tipo, nome, quantidade, membro, observacao)
+    if retornar_cadastros:
+        return canonicos, cadastros_realizados
     return canonicos
+
 
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: enviar_log_bau_v810 — PATCH 001-F
@@ -7479,6 +7579,88 @@ async def criar_embed_bau_unificado():
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: BauUnificadoModal — PATCH 001-C/F
 # ────────────────────────────────────────────────────────────────────────────────
+class BauCadastroInicialModal(discord.ui.Modal):
+    """PATCH 021: coleta o saldo físico ANTES da retirada, sem aprovação de admin."""
+    def __init__(self, view):
+        super().__init__(title='📦 Informar quantidade no baú')
+        self.view_cadastro = view
+        self.quantidades = discord.ui.TextInput(
+            label='Quantidades na ordem apresentada',
+            placeholder='Uma quantidade por linha. Ex.: 10',
+            style=discord.TextStyle.paragraph, required=True, max_length=1000)
+        self.add_item(self.quantidades)
+
+    async def on_submit(self, interaction):
+        view = self.view_cadastro
+        if interaction.user.id != view.usuario_id:
+            return await interaction.response.send_message('❌ Este cadastro pertence a outro membro.', ephemeral=True)
+        if view.concluido or view.em_processamento:
+            return await interaction.response.send_message('⚠️ Esta solicitação já foi processada ou está em andamento.', ephemeral=True)
+        partes = [x.strip() for x in self.quantidades.value.splitlines() if x.strip()]
+        if len(partes) != len(view.nao_cadastrados):
+            return await interaction.response.send_message(
+                f'❌ Informe {len(view.nao_cadastrados)} quantidade(s), uma por linha, na ordem exibida.', ephemeral=True)
+        iniciais = {}
+        for (item, qtd_saida), texto in zip(view.nao_cadastrados.items(), partes):
+            if not re.fullmatch(r'\d+', texto):
+                return await interaction.response.send_message(f'❌ Quantidade inválida para {item}: {texto}', ephemeral=True)
+            inicial = int(texto)
+            if inicial < qtd_saida or inicial > 2147483647:
+                return await interaction.response.send_message(
+                    f'❌ {item}: o estoque físico inicial precisa estar entre {qtd_saida} e 2.147.483.647.', ephemeral=True)
+            iniciais[item] = inicial
+        view.em_processamento = True
+        await interaction.response.defer(ephemeral=True)
+        try:
+            gravados, cadastros = await processar_lote_bau_v810(
+                'saiu', view.itens, interaction.user.display_name, view.observacao,
+                saldos_iniciais=iniciais, retornar_cadastros=True)
+        except ValueError as e:
+            view.em_processamento = False
+            return await interaction.followup.send(f'❌ {e} Nenhuma movimentação foi registrada.', ephemeral=True)
+        except Exception:
+            view.em_processamento = False
+            logger.exception('❌ Erro no cadastro inicial seguido de retirada do baú')
+            return await interaction.followup.send('❌ Falha no PostgreSQL. Nenhuma movimentação foi registrada.', ephemeral=True)
+        view.concluido = True
+        try:
+            if cadastros:
+                await enviar_log_bau_v810(interaction.guild, 'entrou', interaction.user.display_name,
+                                           cadastros, view.observacao)
+            await enviar_log_bau_v810(interaction.guild, 'saiu', interaction.user.display_name,
+                                       gravados, view.observacao)
+            embed = await criar_embed_bau_unificado()
+            await enviar_ou_atualizar_painel_bau('painel_bau', CANAL_BAU_MEMBROS_ID,
+                                                  embed, BauUnificadoView())
+        except Exception:
+            logger.exception('⚠️ Movimentação salva; erro ao atualizar painel ou log')
+        descricao = ', '.join(f'{nome}: {qtd} unidades' for nome, qtd in cadastros.items())
+        resumo = '\n📥 Entrada cadastrada: ' + descricao if cadastros else '\n📦 Item já cadastrado por outro membro: saldo existente utilizado.'
+        await interaction.followup.send(
+            f'✅ Retirada registrada. {len(gravados)} item(ns) movimentados.{resumo}\n'
+            '👤 Movimentações registradas com seu nome no histórico do baú.', ephemeral=True)
+
+
+class BauCadastroInicialView(discord.ui.View):
+    """PATCH 021: botão visível para informar os saldos dos itens ainda ausentes."""
+    def __init__(self, usuario_id, itens, nao_cadastrados, observacao=None):
+        super().__init__(timeout=600)
+        self.usuario_id = usuario_id
+        self.itens = dict(itens)
+        self.nao_cadastrados = dict(nao_cadastrados)
+        self.observacao = observacao
+        self.em_processamento = False
+        self.concluido = False
+
+    @discord.ui.button(label='📦 Informar quantidades', style=discord.ButtonStyle.primary)
+    async def informar_quantidades(self, interaction, button):
+        if interaction.user.id != self.usuario_id:
+            return await interaction.response.send_message('❌ Apenas quem iniciou a retirada pode continuar.', ephemeral=True)
+        if self.concluido or self.em_processamento:
+            return await interaction.response.send_message('⚠️ Solicitação já processada ou em andamento.', ephemeral=True)
+        await interaction.response.send_modal(BauCadastroInicialModal(self))
+
+
 class BauUnificadoModal(discord.ui.Modal):
     def __init__(self, tipo):
         self.tipo = tipo
@@ -7500,7 +7682,6 @@ class BauUnificadoModal(discord.ui.Modal):
         itens = {}
         erros = []
         reconhecidos = []
-        # Confere o estoque real para aceitar variantes já usadas pela facção.
         estoque_atual = await carregar_bau_estoque()
         for linha in re.split(r'[\n;,]+', self.itens.value):
             linha = linha.strip()
@@ -7511,8 +7692,6 @@ class BauUnificadoModal(discord.ui.Modal):
                 chave, aviso = interpretar_item_bau_v819(nome, estoque_atual.keys())
                 if not chave or qtd <= 0:
                     raise ValueError('Quantidade ou item inválido.')
-                if self.tipo == 'saiu' and chave not in estoque_atual:
-                    raise ValueError(f'Item não localizado no estoque: {nome}. Confira o nome antes de retirar.')
                 itens[chave] = itens.get(chave, 0) + qtd
                 if aviso:
                     reconhecidos.append(aviso)
@@ -7521,9 +7700,27 @@ class BauUnificadoModal(discord.ui.Modal):
         if not itens:
             return await interaction.followup.send('❌ Nenhum item válido foi informado.', ephemeral=True)
         if erros:
-            # Evita registrar parcialmente algo que o usuário não pretendia.
-            return await interaction.followup.send('❌ Corrija estas linhas antes de tentar novamente: ' + ', '.join(erros[:10]), ephemeral=True)
+            return await interaction.followup.send(
+                '❌ Corrija estas linhas antes de tentar novamente: ' + ', '.join(erros[:10]), ephemeral=True)
         observacao = self.observacao.value.strip() if self.observacao.value else None
+        nao_cadastrados = {nome: qtd for nome, qtd in itens.items() if nome not in estoque_atual}
+        if self.tipo == 'saiu' and nao_cadastrados:
+            if len(nao_cadastrados) > 20:
+                return await interaction.followup.send(
+                    '❌ Informe no máximo 20 itens novos por vez.', ephemeral=True)
+            linhas = [f'{i}. **{discord.utils.escape_markdown(nome)}** — retirada: **{qtd}**'
+                      for i, (nome, qtd) in enumerate(nao_cadastrados.items(), 1)]
+            texto = ('📦 **Estes itens ainda não estão no estoque do bot:**\n'
+                     + '\n'.join(linhas)
+                     + '\n\nInforme quantas unidades existem **no baú físico ANTES da retirada**, '
+                       'uma quantidade por linha, na ordem acima. O bot dará entrada e descontará '
+                       'a retirada automaticamente, registrando seu nome.\n'
+                       '**Nenhuma movimentação foi realizada ainda.**')
+            if len(texto) > 1900:
+                return await interaction.followup.send(
+                    '❌ Muitos itens não cadastrados de uma vez. Divida em lotes menores.', ephemeral=True)
+            view = BauCadastroInicialView(interaction.user.id, itens, nao_cadastrados, observacao)
+            return await interaction.followup.send(texto, view=view, ephemeral=True)
         try:
             gravados = await processar_lote_bau_v810(self.tipo, itens, interaction.user.display_name, observacao)
         except ValueError as e:
