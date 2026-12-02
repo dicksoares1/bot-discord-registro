@@ -1,5 +1,5 @@
 #════════════════════════════════════════════════════════════════════════════════
-# ║  BOT VDR V8.18.0 — PATCH 018 COMPLETO E ORGANIZADO                                      ║
+# ║  BOT VDR V8.19.0 — PATCH 019 COMPLETO E ORGANIZADO                                      ║
 # ║  Vida Rasa 442 • Sistema de Gerenciamento                                  ║
 # ════════════════════════════════════════════════════════════════════════════════
 # ║  01. Configurações Globais                                                 ║
@@ -55,6 +55,7 @@ import io
 import hashlib
 import qrcode
 import unicodedata
+import difflib
 from discord.ext import commands, tasks
 from discord.utils import escape_markdown
 from datetime import datetime, timedelta
@@ -96,8 +97,8 @@ bot = commands.Bot(command_prefix="!", intents=discord.Intents.all())
 # ────────────────────────────────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO, handlers=[logging.StreamHandler(sys.stdout)])
 logger = logging.getLogger('VDR_BOT_V8')
-VERSAO_BOT = 'V8.18.0'  # PATCH 018 — ações individuais, cooldown e regras
-PATCH_ATUAL = 'PATCH 018'
+VERSAO_BOT = 'V8.19.0'  # PATCH 019 — identificação abrangente de itens do baú
+PATCH_ATUAL = 'PATCH 019'
 
 # ────────────────────────────────────────────────────────────────────────────────
 # 1.2 — TOKENS E VARIÁVEIS DE AMBIENTE
@@ -7094,9 +7095,141 @@ def canonicalizar_item_bau_v810(nome):
         'polvoras': 'polvora', 'polvora': 'polvora',
         'capsulas': 'capsula', 'capsula': 'capsula',
     }
+    # PATCH 019: PT = Five (arma); munição PT/Five é outra categoria.
+    if chave in ('pt', 'pts', 'five', 'five seven', 'five-seven', 'fiveseven', 'five 7', 'five 7n', '5.7', '57', 'five7', 'fiv', 'pistola five'):
+        return 'pt'
+    if chave in ('muni five', 'municao five', 'municoes five', 'muni de five', 'municao de five',
+                 'municao five seven', 'muni five seven', 'muni 5.7', 'municao 5.7', 'municao de 5.7'):
+        return 'municao pt'
     if chave in aliases:
         return aliases[chave]
     return identificar_item_inteligente(chave) if chave else ''
+
+# ────────────────────────────────────────────────────────────────────────────────
+# FUNÇÃO: interpretar_item_bau_v819 — PATCH 019 (contexto, variações e similaridade)
+# ────────────────────────────────────────────────────────────────────────────────
+def interpretar_item_bau_v819(nome, itens_existentes=()):
+    """Identifica sinônimos sem confundir arma com munição. Retorna (nome, aviso).
+
+    Similaridade duvidosa não é resolvida por adivinhação: gera erro claro.
+    """
+    bruto = str(nome or '').strip()
+    chave = normalizar_texto(bruto).lower()
+    chave = re.sub(r'[_(),;:]+', ' ', chave)
+    chave = re.sub(r'\s+', ' ', chave).strip(' .,-')
+    chave = re.sub(r'\b(?:de|do|da|dos|das|uma|um|uns|umas)\b', ' ', chave)
+    chave = re.sub(r'\s+', ' ', chave).strip()
+    if not chave or not re.search(r'[a-z]', chave):
+        raise ValueError('Nome de item vazio ou inválido.')
+    termos = chave.split()
+    # Acentuação e gírias frequentes de munições; não confundir PT/Five arma com bala.
+    termos_municao = {'muni', 'munis', 'municao', 'municoes', 'municaos', 'munisoes',
+                      'munisao', 'munisao', 'munisaum', 'municao', 'municao', 'bala', 'balas',
+                      'cartucho', 'cartuchos', 'municaoze', 'municoe'}
+    termos_arma_pt = {'pt', 'pts', 'five', 'fiv', 'five7', 'fiveseven', '5.7', '57', 'pistola', 'pistolas'}
+    termos_arma_sub = {'sub', 'subs', 'smg', 'submetralhadora', 'submetralhadoras'}
+    termos_fuzil = {'fuzil', 'fuzis', 'ak', 'm4', 'rifle', 'carabina'}
+    termos_escopeta = {'escopeta', 'escopetas', 'shotgun', 'calibre12'}
+    # fuzzy palavra curta só com erro mínimo, sem forçar correspondência indevida.
+    def contem(termos_alvo):
+        return any(t in termos_alvo for t in termos)
+    indicio_muni = contem(termos_municao) or any(
+        difflib.SequenceMatcher(None, t, 'municao').ratio() >= 0.77
+        for t in termos if len(t) >= 5
+    )
+    if indicio_muni:
+        if contem(termos_arma_sub):
+            return 'municao sub', None
+        if contem(termos_fuzil):
+            return 'municao fuzil', None
+        if contem(termos_escopeta):
+            return 'municao escopeta', None
+        if 'sniper' in termos or 'snipe' in termos:
+            return 'municao sniper', None
+        if contem(termos_arma_pt):
+            return 'municao pt', None
+        # Se houver erro em PT/Five, considerar apenas quando inequivocamente parecido.
+        if any(difflib.SequenceMatcher(None, t, 'five').ratio() >= 0.75
+               or difflib.SequenceMatcher(None, t, 'pistola').ratio() >= 0.80
+               for t in termos if len(t) >= 3):
+            return 'municao pt', None
+        return 'municao', None
+    if contem(termos_arma_pt) and not any(t in termos for t in ('cabo', 'placa', 'kit')):
+        return 'pt', None
+    if chave in ('municao', 'municoes', 'muni', 'munis'):
+        return 'municao', None
+    canon = canonicalizar_item_bau_v810(chave)
+    # Nomes existentes têm prioridade para itens personalizados: evita criar variações.
+    inventario = sorted(set(str(i) for i in itens_existentes if str(i).strip()))
+    normalizados = {i: normalizar_texto(i).strip() for i in inventario}
+    if canon in inventario:
+        return canon, None
+    if canon in normalizados.values():
+        return next(i for i, n in normalizados.items() if n == canon), None
+    alvos = sorted(set(inventario + list(_BAU_ALIASES_CONFIAVEIS_V819)))
+    # Faz fuzzy no nome escrito (e no canon) para capturar erros humanos comuns.
+    resultados = {}
+    for candidato in alvos:
+        normal = normalizar_texto(candidato).lower().strip()
+        if not normal:
+            continue
+        pontuacao = max(difflib.SequenceMatcher(None, chave, normal).ratio(),
+                        difflib.SequenceMatcher(None, canon, normal).ratio())
+        if pontuacao >= 0.79 and abs(len(chave)-len(normal)) <= max(5, len(chave)//2):
+            destino = _BAU_ALIASES_CONFIAVEIS_V819.get(candidato, candidato)
+            resultados[destino] = max(resultados.get(destino, 0), pontuacao)
+    ordenados = sorted(resultados.items(), key=lambda x: -x[1])
+    if ordenados and ordenados[0][1] >= 0.85:
+        if len(ordenados) > 1 and ordenados[0][1] - ordenados[1][1] < 0.085:
+            raise ValueError('Nome ambíguo: ' + bruto + ' (pode ser ' + ', '.join(x[0] for x in ordenados[:3]) + '). Especifique o item.')
+        destino = canonicalizar_item_bau_v810(ordenados[0][0])
+        return destino, f'{bruto} → {destino}' if destino != chave else None
+    # Não inventar nomes novos em saída; entradas customizadas ficam permitidas,
+    # porém o chamador decide conforme operacao.
+    return canon, None
+
+
+# ────────────────────────────────────────────────────────────────────────────────
+# CONSTANTE: _BAU_ALIASES_CONFIAVEIS_V819 — PATCH 019
+# ────────────────────────────────────────────────────────────────────────────────
+_BAU_ALIASES_CONFIAVEIS_V819 = {
+    'five': 'pt', 'five seven': 'pt', 'five-seven': 'pt', 'fiveseven': 'pt',
+    'five7': 'pt', 'fiv': 'pt', 'pt': 'pt', 'pistola': 'pt',
+    'municao pt': 'municao pt', 'municao sub': 'municao sub',
+    'municao fuzil': 'municao fuzil', 'municao escopeta': 'municao escopeta',
+    'municao sniper': 'municao sniper', 'municao': 'municao',
+    'polvora': 'polvora', 'capsula': 'capsula', 'embalagem': 'embalagem',
+    'colete': 'colete', 'placa': 'placa', 'fuzil': 'fuzil', 'sub': 'sub',
+    'soro': 'soro', 'kit lendario': 'kit lendario',
+}
+
+
+# ────────────────────────────────────────────────────────────────────────────────
+# FUNÇÃO: extrair_quantidade_item_bau_v819 — PATCH 019
+# ────────────────────────────────────────────────────────────────────────────────
+def extrair_quantidade_item_bau_v819(linha):
+    """Aceita '150 muni de pt', 'muni pt 150', 'x5 five' e '5x pt (five)'."""
+    texto = str(linha or '').strip()
+    texto = re.sub(r'^\s*[-•*]\s*', '', texto)
+    texto = re.sub(r'\s+', ' ', texto).strip()
+    candidatos = (
+        r'^(?:x\s*)?(\d+)\s*(?:x|un|und|unidades|pcs|peças)?\s+(.+)$',
+        r'^(.+?)\s+(?:x\s*)?(\d+)\s*(?:x|un|und|unidades|pcs|peças)?$',
+        r'^x\s*(\d+)\s+(.+)$',
+        r'^(\d+)\s*x\s*(.+)$',
+    )
+    for indice, padrao in enumerate(candidatos):
+        m = re.fullmatch(padrao, texto, flags=re.I)
+        if not m:
+            continue
+        if indice == 1:
+            nome, qtd = m.group(1), m.group(2)
+        else:
+            qtd, nome = m.group(1), m.group(2)
+        if int(qtd) > 0 and nome.strip():
+            return int(qtd), nome.strip()
+    raise ValueError('Use quantidade e item, ex.: 150 muni de PT ou Five 5.')
+
 
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: migrar_nomes_bau_v810 — PATCH 001-C
@@ -7118,7 +7251,9 @@ async def migrar_nomes_bau_v810():
                     chave = normalizar_texto(nome)
                     canon = canonicalizar_item_bau_v810(chave)
                     if canon != chave and (chave.startswith('muni') or chave in
-                        ('coletes','clt','soros','pulseiras do hpi','kits lendarios','embalagens','capsulas','polvoras')):
+                        ('coletes','clt','soros','pulseiras do hpi','kits lendarios','embalagens','capsulas','polvoras',
+                         'five','five seven','five-seven','fiveseven','five7','fiv','pts','5.7',
+                         'muni five','municao five','municoes five','muni de five','municao de five')):
                         grupos.setdefault(canon, []).append((nome, int(row['quantidade'] or 0)))
                 for canon, entradas in grupos.items():
                     for origem, qtd in entradas:
@@ -7364,29 +7499,25 @@ class BauUnificadoModal(discord.ui.Modal):
         await interaction.response.defer(ephemeral=True)
         itens = {}
         erros = []
-        for linha in self.itens.value.splitlines():
-            linha = linha.strip().replace(':', ' ')
+        reconhecidos = []
+        # Confere o estoque real para aceitar variantes já usadas pela facção.
+        estoque_atual = await carregar_bau_estoque()
+        for linha in re.split(r'[\n;,]+', self.itens.value):
+            linha = linha.strip()
             if not linha:
                 continue
-            partes = linha.split()
-            if len(partes) < 2:
-                erros.append(linha)
-                continue
             try:
-                if partes[0].isdecimal():
-                    qtd = int(partes[0]); nome = ' '.join(partes[1:])
-                elif partes[-1].isdecimal():
-                    qtd = int(partes[-1]); nome = ' '.join(partes[:-1])
-                else:
-                    raise ValueError
-                if qtd <= 0:
-                    raise ValueError
-                chave = canonicalizar_item_bau_v810(nome)
-                if not chave:
-                    raise ValueError
+                qtd, nome = extrair_quantidade_item_bau_v819(linha)
+                chave, aviso = interpretar_item_bau_v819(nome, estoque_atual.keys())
+                if not chave or qtd <= 0:
+                    raise ValueError('Quantidade ou item inválido.')
+                if self.tipo == 'saiu' and chave not in estoque_atual:
+                    raise ValueError(f'Item não localizado no estoque: {nome}. Confira o nome antes de retirar.')
                 itens[chave] = itens.get(chave, 0) + qtd
-            except (ValueError, TypeError):
-                erros.append(linha)
+                if aviso:
+                    reconhecidos.append(aviso)
+            except (ValueError, TypeError) as e:
+                erros.append(f'{linha} ({e})')
         if not itens:
             return await interaction.followup.send('❌ Nenhum item válido foi informado.', ephemeral=True)
         if erros:
@@ -7406,7 +7537,8 @@ class BauUnificadoModal(discord.ui.Modal):
             await enviar_ou_atualizar_painel_bau('painel_bau', CANAL_BAU_MEMBROS_ID, embed, BauUnificadoView())
         except Exception:
             logger.exception('⚠️ Lote do baú salvo; falha ao atualizar painel/log')
-        await interaction.followup.send(f'✅ {len(gravados)} item(ns) registrados com sucesso. Estoque atualizado.', ephemeral=True)
+        aviso = ('\n🤖 Correções: ' + '; '.join(reconhecidos[:5])) if reconhecidos else ''
+        await interaction.followup.send(f'✅ {len(gravados)} item(ns) registrados com sucesso. Estoque atualizado.{aviso}', ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: ConfirmarZerarBauView
