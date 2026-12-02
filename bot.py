@@ -1,5 +1,5 @@
 #════════════════════════════════════════════════════════════════════════════════
-# ║  BOT VDR V8.16.0 — PATCH 016 COMPLETO E ORGANIZADO                                      ║
+# ║  BOT VDR V8.17.0 — PATCH 017 COMPLETO E ORGANIZADO                                      ║
 # ║  Vida Rasa 442 • Sistema de Gerenciamento                                  ║
 # ════════════════════════════════════════════════════════════════════════════════
 # ║  01. Configurações Globais                                                 ║
@@ -96,8 +96,8 @@ bot = commands.Bot(command_prefix="!", intents=discord.Intents.all())
 # ────────────────────────────────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO, handlers=[logging.StreamHandler(sys.stdout)])
 logger = logging.getLogger('VDR_BOT_V8')
-VERSAO_BOT = 'V8.16.0'  # PATCH 016 — imagem única por card
-PATCH_ATUAL = 'PATCH 016'
+VERSAO_BOT = 'V8.17.0'  # PATCH 017 — conciliação segura de repasses parciais
+PATCH_ATUAL = 'PATCH 017'
 
 # ────────────────────────────────────────────────────────────────────────────────
 # 1.2 — TOKENS E VARIÁVEIS DE AMBIENTE
@@ -11714,6 +11714,21 @@ async def preparar_transferencias_v840():
                         criado_em TIMESTAMP DEFAULT NOW()
                     )
                 ''')
+                # PATCH 017 — auditoria das correções de divergências em repasses.
+                # Nenhuma tabela financeira antiga é apagada ou zerada.
+                await conn.execute('''
+                    CREATE TABLE IF NOT EXISTS vendas_repasses_auditoria_v817 (
+                        id BIGSERIAL PRIMARY KEY,
+                        entrega_id INTEGER NOT NULL,
+                        numero_parcela INTEGER NOT NULL,
+                        valor_anterior BIGINT NOT NULL,
+                        valor_corrigido BIGINT NOT NULL,
+                        situacao_anterior VARCHAR(30) NOT NULL,
+                        situacao_corrigida VARCHAR(30) NOT NULL,
+                        motivo TEXT NOT NULL,
+                        corrigido_em TIMESTAMP DEFAULT NOW()
+                    )
+                ''')
         return True
     except Exception:
         logger.exception('❌ PATCH 007: falha ao preparar repasses e exclusões')
@@ -11721,32 +11736,153 @@ async def preparar_transferencias_v840():
 
 
 # ───────────────────────────────────────────────────────────────────────────────
+# FUNÇÃO: reconciliar_repasses_parciais_v817
+# PATCH 017 — conciliação auditável entre lotes e saldos da venda
+# ───────────────────────────────────────────────────────────────────────────────
+async def reconciliar_repasses_parciais_v817(usuario_id=None, limite=200):
+    """Corrige bloqueios falsos usando SOMENTE lotes registrados e consistentes.
+
+    O histórico de itens já conciliados é a fonte para a soma transferida.
+    Não altera registros de legado ou recebimentos dispensados pelo cargo 01.
+    Nunca cria pagamentos, lotes ou comprovantes e não altera o caixa.
+    Se houver lote inconsistente, somente registra alerta para auditoria.
+    """
+    pool = await get_pool()
+    if pool is None:
+        return {"corrigidos": 0, "inconsistentes": 0, "analisados": 0}
+    corrigidos = 0
+    inconsistentes = 0
+    analisados = 0
+    try:
+        async with pool.acquire() as conn:
+            candidatas = await conn.fetch("""
+                SELECT r.entrega_id, r.numero_parcela
+                FROM vendas_repasses_v840 r
+                WHERE ($1::VARCHAR IS NULL OR r.recebido_por=$1)
+                  AND r.situacao NOT IN ('dispensado','legado_sem_cobranca')
+                  AND EXISTS (
+                      SELECT 1 FROM vendas_transferencias_itens_v840 i
+                      WHERE i.entrega_id=r.entrega_id
+                        AND i.numero_parcela=r.numero_parcela
+                  )
+                  AND (
+                      r.valor_repassado <> (
+                          SELECT COALESCE(SUM(i.valor),0)::BIGINT
+                          FROM vendas_transferencias_itens_v840 i
+                          WHERE i.entrega_id=r.entrega_id
+                            AND i.numero_parcela=r.numero_parcela
+                      )
+                      OR (r.situacao='quitado' AND r.valor_repassado<r.valor_total)
+                      OR (r.situacao='parcial' AND r.valor_repassado>=r.valor_total)
+                      OR (r.situacao='pendente' AND r.valor_repassado>0)
+                  )
+                ORDER BY r.entrega_id, r.numero_parcela
+                LIMIT $2
+            """, str(usuario_id) if usuario_id is not None else None, max(1,min(int(limite),1000)))
+            for chave in candidatas:
+                async with conn.transaction():
+                    row = await conn.fetchrow("""
+                        SELECT entrega_id, numero_parcela, valor_total,
+                               valor_repassado, situacao
+                        FROM vendas_repasses_v840
+                        WHERE entrega_id=$1 AND numero_parcela=$2
+                        FOR UPDATE
+                    """, chave['entrega_id'], chave['numero_parcela'])
+                    if not row or row['situacao'] in ('dispensado','legado_sem_cobranca'):
+                        continue
+                    analisados += 1
+                    dados = await conn.fetchrow("""
+                        SELECT COALESCE(SUM(i.valor),0)::BIGINT AS total,
+                               COUNT(*)::INT AS qtd
+                        FROM vendas_transferencias_itens_v840 i
+                        WHERE i.entrega_id=$1 AND i.numero_parcela=$2
+                    """, chave['entrega_id'], chave['numero_parcela'])
+                    ledger = int(dados['total'])
+                    # Lote multiparcelado: conferir que TODOS os itens do lote
+                    # somam exatamente o valor bancário do respectivo lote.
+                    lote_inconsistente = await conn.fetchval("""
+                        SELECT EXISTS (
+                            SELECT 1 FROM vendas_transferencias_itens_v840 li
+                            JOIN vendas_transferencias_lotes_v840 l ON l.id=li.lote_id
+                            WHERE li.entrega_id=$1 AND li.numero_parcela=$2
+                              AND l.valor <> (
+                                  SELECT COALESCE(SUM(outro.valor),0)
+                                  FROM vendas_transferencias_itens_v840 outro
+                                  WHERE outro.lote_id=l.id
+                              )
+                        )
+                    """, chave['entrega_id'], chave['numero_parcela'])
+                    if (int(dados['qtd']) == 0 or lote_inconsistente or
+                            ledger < 0 or ledger > int(row['valor_total'])):
+                        inconsistentes += 1
+                        logger.error(
+                            '❌ PATCH 017: conciliação manual necessária para %s/%s: '
+                            'lotes=%s saldo=%s total=%s',
+                            chave['entrega_id'], chave['numero_parcela'], ledger,
+                            row['valor_repassado'], row['valor_total'])
+                        continue
+                    situacao = ('quitado' if ledger == int(row['valor_total'])
+                                else 'parcial' if ledger > 0 else 'pendente')
+                    if int(row['valor_repassado']) == ledger and row['situacao'] == situacao:
+                        continue
+                    await conn.execute("""
+                        UPDATE vendas_repasses_v840
+                        SET valor_repassado=$3, situacao=$4, atualizado_em=NOW()
+                        WHERE entrega_id=$1 AND numero_parcela=$2
+                    """, chave['entrega_id'], chave['numero_parcela'], ledger, situacao)
+                    await conn.execute("""
+                        INSERT INTO vendas_repasses_auditoria_v817 (
+                            entrega_id, numero_parcela, valor_anterior,
+                            valor_corrigido, situacao_anterior, situacao_corrigida, motivo
+                        ) VALUES ($1,$2,$3,$4,$5,$6,$7)
+                    """, chave['entrega_id'], chave['numero_parcela'],
+                        int(row['valor_repassado']), ledger, str(row['situacao']),
+                        situacao, 'PATCH 017: saldo reconstruído dos lotes conciliados; '
+                        'consistência financeira do lote verificada')
+                    corrigidos += 1
+                    logger.warning('⚠️ PATCH 017: repasse %s/%s corrigido: %s -> %s (%s)',
+                                   chave['entrega_id'], chave['numero_parcela'],
+                                   row['valor_repassado'], ledger, situacao)
+    except Exception:
+        logger.exception('❌ PATCH 017: falha na conciliação de repasses')
+        raise
+    return {"corrigidos": corrigidos, "inconsistentes": inconsistentes,
+            "analisados": analisados}
+
+
+# ───────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: consultar_repasses_v840
 # ───────────────────────────────────────────────────────────────────────────────
 async def consultar_repasses_v840(usuario_id, limite=25):
+    """Concilia repasses parciais e seleciona pelo saldo real, não pelo status."""
     pool = await get_pool()
     if pool is None:
         raise RuntimeError('PostgreSQL indisponível.')
+    try:
+        await reconciliar_repasses_parciais_v817(usuario_id=usuario_id)
+    except Exception:
+        logger.exception('⚠️ PATCH 017: conciliação falhou, consultando saldos registrados')
     async with pool.acquire() as conn:
-        rows = await conn.fetch('''
+        rows = await conn.fetch("""
             SELECT entrega_id, numero_parcela, pedido_numero, valor_total,
                    valor_repassado, (valor_total-valor_repassado) AS restante,
                    criado_em
             FROM vendas_repasses_v840
-            WHERE recebido_por=$1 AND situacao IN ('pendente','parcial')
+            WHERE recebido_por=$1
+              AND situacao NOT IN ('dispensado','legado_sem_cobranca')
               AND valor_total > valor_repassado
             ORDER BY criado_em, pedido_numero, numero_parcela
             LIMIT $2
-        ''', str(usuario_id), int(limite))
-        total, quantidade = await conn.fetchrow('''
+        """, str(usuario_id), int(limite))
+        row = await conn.fetchrow("""
             SELECT COALESCE(SUM(valor_total-valor_repassado),0)::BIGINT AS valor,
                    COUNT(*)::INT AS quantidade
             FROM vendas_repasses_v840
-            WHERE recebido_por=$1 AND situacao IN ('pendente','parcial')
+            WHERE recebido_por=$1
+              AND situacao NOT IN ('dispensado','legado_sem_cobranca')
               AND valor_total > valor_repassado
-        ''', str(usuario_id))
-    return rows, int(total), int(quantidade)
-
+        """, str(usuario_id))
+    return rows, int(row['valor']), int(row['quantidade'])
 
 # ───────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: formatar_valor_repasses_v840
@@ -11827,7 +11963,9 @@ class TransferenciaValorModalV840(discord.ui.Modal, title='🏦 Preparar transfe
                             SELECT valor_total, valor_repassado
                             FROM vendas_repasses_v840
                             WHERE entrega_id=$1 AND numero_parcela=$2
-                              AND recebido_por=$3 AND situacao IN ('pendente','parcial')
+                              AND recebido_por=$3
+                              AND situacao NOT IN ('dispensado','legado_sem_cobranca')
+                              AND valor_total > valor_repassado
                             FOR UPDATE
                         ''', entrega, parcela, self.usuario_id)
                         if row and int(row['valor_total']) > int(row['valor_repassado']):
@@ -12023,6 +12161,10 @@ async def anexar_repasses_ao_card_v840(entrega_id, numero_parcela):
             FROM vendas_repasses_v840
             WHERE entrega_id=$1 AND numero_parcela=$2
         ''', int(entrega_id), int(numero_parcela))
+        historico_itens = await conn.fetchval('''
+            SELECT COUNT(*) FROM vendas_transferencias_itens_v840
+            WHERE entrega_id=$1 AND numero_parcela=$2
+        ''', int(entrega_id), int(numero_parcela))
         ultimo = await conn.fetchrow('''
             SELECT l.comprovante_url, l.id, l.mensagem_arquivo,
                    (SELECT COUNT(*) FROM vendas_transferencias_itens_v840 x
@@ -12051,8 +12193,10 @@ async def anexar_repasses_ao_card_v840(entrega_id, numero_parcela):
         else:
             texto = (f"Transferido: {formatar_valor_repasses_v840(row['valor_repassado'])}\n"
                      f"Restante: {formatar_valor_repasses_v840(restante)}\n"
-                     f"Situação: {'✅ Quitado' if situacao == 'quitado' else '⏳ Repasse parcial/pendente'}")
+                     f"Situação: {'✅ Quitado' if restante == 0 else '⏳ Repasse parcial/pendente'}")
         if ultimo:
+            if int(historico_itens or 0) > 1:
+                texto += f"\n📋 {historico_itens} repasses no histórico desta parcela"
             quantidade = int(ultimo['qtde_itens'])
             if quantidade == 1:
                 texto += f"\n📸 Comprovante individual: lote #{ultimo['id']} (neste card)"
@@ -12336,7 +12480,9 @@ async def processar_print_transferencia_v840(message: discord.Message):
                     SELECT pedido_numero, valor_total, valor_repassado, mensagem_finalizado
                     FROM vendas_repasses_v840
                     WHERE entrega_id=$1 AND numero_parcela=$2
-                      AND recebido_por=$3 AND situacao IN ('pendente','parcial')
+                      AND recebido_por=$3
+                      AND situacao NOT IN ('dispensado','legado_sem_cobranca')
+                      AND valor_total > valor_repassado
                 ''' + (' FOR UPDATE' if bloquear else ''), entrega, parcela, usuario)
                 if not row:
                     continue
@@ -12475,8 +12621,11 @@ async def processar_print_transferencia_v840(message: discord.Message):
                                    THEN 'quitado' ELSE 'parcial' END,
                                atualizado_em=NOW()
                          WHERE entrega_id=$1 AND numero_parcela=$2
+                           AND recebido_por=$4
+                           AND situacao NOT IN ('dispensado','legado_sem_cobranca')
+                           AND valor_total > valor_repassado
                            AND valor_repassado+$3<=valor_total
-                    ''', entrega, parcela, valor)
+                    ''', entrega, parcela, valor, usuario)
                     if resultado != 'UPDATE 1':
                         raise RuntimeError('Repasse alterado em outra operação; cancelando transação.')
                 await conn.execute('''
@@ -12742,6 +12891,13 @@ async def restaurar_central_transferencias_v840():
     """Reativa a Central, sincroniza cards e limpa os prints já arquivados."""
     if not await preparar_transferencias_v840():
         return False
+    try:
+        diagnostico = await reconciliar_repasses_parciais_v817(limite=1000)
+        if diagnostico['corrigidos']:
+            logger.warning('⚠️ PATCH 017: %s saldo(s) reaberto(s) ou corrigido(s)',
+                           diagnostico['corrigidos'])
+    except Exception:
+        logger.exception('❌ PATCH 017: conciliação da inicialização falhou')
     try:
         bot.add_view(CentralTransferenciasViewV840())
     except ValueError:
