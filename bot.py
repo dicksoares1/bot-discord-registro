@@ -1,5 +1,5 @@
 #════════════════════════════════════════════════════════════════════════════════
-# ║  BOT VDR V8.11.0 — PATCH 011 COMPLETO E ORGANIZADO                                      ║
+# ║  BOT VDR V8.13.0 — PATCH 013 COMPLETO E ORGANIZADO                                      ║
 # ║  Vida Rasa 442 • Sistema de Gerenciamento                                  ║
 # ════════════════════════════════════════════════════════════════════════════════
 # ║  01. Configurações Globais                                                 ║
@@ -96,8 +96,8 @@ bot = commands.Bot(command_prefix="!", intents=discord.Intents.all())
 # ────────────────────────────────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO, handlers=[logging.StreamHandler(sys.stdout)])
 logger = logging.getLogger('VDR_BOT_V8')
-VERSAO_BOT = 'V8.11.0'  # PATCH 011 — metas V2 textuais e atualizáveis
-PATCH_ATUAL = 'PATCH 011'
+VERSAO_BOT = 'V8.13.0'  # PATCH 013 — barras e status de metas para não isentos
+PATCH_ATUAL = 'PATCH 013'
 
 # ────────────────────────────────────────────────────────────────────────────────
 # 1.2 — TOKENS E VARIÁVEIS DE AMBIENTE
@@ -21502,7 +21502,7 @@ class MecanicoView(discord.ui.View):
 # COMPONENTS V2 — PAINEL DE META HÍBRIDO (LayoutView)
 # ════════════════════════════════════════════════════════════════════════════════
 # ────────────────────────────────────────────────────────────────────────────────
-# FUNÇÃO: _v2_montar_container — PATCH 011 / V8.11.0 (SOMENTE VISUAL)
+# FUNÇÃO: _v2_montar_container — PATCH 013 / V8.13.0 (SOMENTE VISUAL)
 # ────────────────────────────────────────────────────────────────────────────────
 async def _v2_montar_container(user_id):
     """Painel V2 nativo do Discord, sem anexos ou imagens.
@@ -21542,12 +21542,16 @@ async def _v2_montar_container(user_id):
         acoes = tipo_regra == 'acoes' and not isento and meta_acoes > 0
         total_coletivo = int(await buscar_total_soldado() or 0) if coletiva else 0
 
-        def barra_verde(atual, alvo):
-            """Barra textual verde (não usa mídia, Pillow nem anexos)."""
+        def barra_verde(atual, alvo, contribuicao_voluntaria=False):
+            """Barra textual, sem mídia; mantém o cálculo normal das metas obrigatórias."""
             if alvo <= 0:
                 return '⬛⬛⬛⬛⬛⬛⬛⬛⬛⬛'
             proporcao = max(0.0, min(float(atual) / float(alvo), 1.0))
             cheios = min(10, int(proporcao * 10))
+            # Um depósito positivo de isento deve ser visualmente perceptível,
+            # mesmo que represente menos que um dos dez segmentos da barra.
+            if contribuicao_voluntaria and atual > 0:
+                cheios = max(1, cheios)
             return '🟩' * cheios + '⬛' * (10 - cheios)
 
         def detalhe_progresso(atual, alvo, tipo):
@@ -21564,7 +21568,7 @@ async def _v2_montar_container(user_id):
                 complemento = 'Meta atingida'
             return f'{percentual}% concluído • {complemento}'
 
-        def secao(titulo, atual, alvo, tipo, coletiva_rotulo=False):
+        def secao(titulo, atual, alvo, tipo, coletiva_rotulo=False, contribuicao_voluntaria=False):
             unidade = tipo == 'polvora'
             meta_txt = (f'{fmt_num(alvo)} un' if unidade else formatar_dinheiro(alvo)) if alvo > 0 else 'Não obrigatória'
             atual_txt = f'{fmt_num(atual)} un' if unidade else formatar_dinheiro(atual)
@@ -21572,6 +21576,17 @@ async def _v2_montar_container(user_id):
             nome_deposito = ('Pólvora depositada' if unidade else 'Dinheiro depositado')
             if coletiva_rotulo:
                 nome_deposito += ' pelo grupo'
+            if contribuicao_voluntaria:
+                # Referências exclusivamente visuais: NÃO representam obrigação,
+                # não entram nos cálculos de dívida, fechamento ou bonificação.
+                percentual = max(0, round(100 * atual / alvo)) if alvo > 0 else 0
+                referencia_txt = f'{fmt_num(alvo)} un' if unidade else formatar_dinheiro(alvo)
+                return (f'### {titulo}\n'
+                        f'Meta: **Não obrigatória**\n'
+                        f'Referência de contribuição: **{referencia_txt}**\n'
+                        f'{nome_deposito}: **{atual_txt}**\n'
+                        f'{barra_verde(atual, alvo, contribuicao_voluntaria=True)}\n'
+                        f'-# {percentual}% da referência • Contribuição voluntária')
             return (f'### {titulo}\n'
                     f'{nome_meta}: **{meta_txt}**\n'
                     f'{nome_deposito}: **{atual_txt}**\n'
@@ -21604,11 +21619,32 @@ async def _v2_montar_container(user_id):
                 f'-# {detalhe_progresso(dinheiro_acoes, meta_acoes, "dinheiro")}'))
             container.add_item(discord.ui.Separator())
 
-        alvo_dinheiro = 0 if (isento or coletiva or acoes) else meta_dinheiro
-        alvo_polvora = 0 if (isento or coletiva or acoes) else meta_polvora
-        container.add_item(discord.ui.TextDisplay(secao('💰 META DE DINHEIRO', dinheiro, alvo_dinheiro, 'dinheiro')))
+        # PATCH 013: ambas as barras devem ter uma referência visual real,
+        # inclusive na semana em que a outra modalidade não é cobrada.
+        # As referências NÃO entram nos cálculos de dívida, cobrança ou fechamento.
+        # Para cargos com valores próprios, respeitamos esses valores na apresentação.
+        if isento:
+            alvo_dinheiro = 300000
+            alvo_polvora = 3000
+        else:
+            alvo_dinheiro = meta_dinheiro
+            if alvo_dinheiro <= 0:
+                alvo_dinheiro = int(await definir_valor_meta_por_id(user_id) or 0)
+            if alvo_dinheiro <= 0:
+                alvo_dinheiro = 300000
+
+            alvo_polvora = meta_polvora
+            if alvo_polvora <= 0:
+                alvo_polvora = int(await definir_valor_meta_polvora(user_id) or 0)
+            if alvo_polvora <= 0:
+                alvo_polvora = 3000
+        container.add_item(discord.ui.TextDisplay(secao(
+            '💰 META DE DINHEIRO', dinheiro, alvo_dinheiro, 'dinheiro',
+            contribuicao_voluntaria=isento)))
         container.add_item(discord.ui.Separator())
-        container.add_item(discord.ui.TextDisplay(secao('🧨 META DE PÓLVORA', polvora, alvo_polvora, 'polvora')))
+        container.add_item(discord.ui.TextDisplay(secao(
+            '🧨 META DE PÓLVORA', polvora, alvo_polvora, 'polvora',
+            contribuicao_voluntaria=isento)))
         container.add_item(discord.ui.Separator())
 
         if isento:
@@ -21625,13 +21661,15 @@ async def _v2_montar_container(user_id):
         else:
             obrigatorio_dinheiro = meta_dinheiro > 0
             obrigatorio_polvora = meta_polvora > 0
-            cumprida = ((not obrigatorio_dinheiro or dinheiro >= meta_dinheiro) and
+            cumprida = ((obrigatorio_dinheiro or obrigatorio_polvora) and
+                        (not obrigatorio_dinheiro or dinheiro >= meta_dinheiro) and
                         (not obrigatorio_polvora or polvora >= meta_polvora))
-            nome_semana = 'PÓLVORA' if tipo_semana == 'polvora' else 'DINHEIRO'
-            status = (f'✅ STATUS: META DE {nome_semana} CUMPRIDA' if cumprida
-                      else f'⏳ STATUS: META DE {nome_semana} EM ANDAMENTO')
-            descricao = f'Semana de {nome_semana.lower()} • depósitos não obrigatórios são adicionais.'
-        container.add_item(discord.ui.TextDisplay(f'**{status}**\n-# {descricao}'))
+            # Exibir ambas as modalidades não significa cobrar ambas.
+            # O cumprimento depende SOMENTE das metas reais definidas pela regra.
+            status = ('✅ STATUS: META CONCLUÍDA COM SUCESSO' if cumprida
+                      else '🛡️ STATUS: CONTRIBUIÇÕES REGISTRADAS')
+            descricao = ''
+        container.add_item(discord.ui.TextDisplay(f'**{status}**' + (f'\n-# {descricao}' if descricao else '')))
 
         if dividas['dinheiro'] > 0 or dividas['polvora'] > 0:
             container.add_item(discord.ui.Separator())
