@@ -1,5 +1,5 @@
 #════════════════════════════════════════════════════════════════════════════════
-# ║  BOT VDR V8.10.0 — PATCH 010 COMPLETO E ORGANIZADO                                      ║
+# ║  BOT VDR V8.11.0 — PATCH 011 COMPLETO E ORGANIZADO                                      ║
 # ║  Vida Rasa 442 • Sistema de Gerenciamento                                  ║
 # ════════════════════════════════════════════════════════════════════════════════
 # ║  01. Configurações Globais                                                 ║
@@ -96,8 +96,8 @@ bot = commands.Bot(command_prefix="!", intents=discord.Intents.all())
 # ────────────────────────────────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO, handlers=[logging.StreamHandler(sys.stdout)])
 logger = logging.getLogger('VDR_BOT_V8')
-VERSAO_BOT = 'V8.10.0'  # PATCH 010 — visual das metas com barras verdes
-PATCH_ATUAL = 'PATCH 010'
+VERSAO_BOT = 'V8.11.0'  # PATCH 011 — metas V2 textuais e atualizáveis
+PATCH_ATUAL = 'PATCH 011'
 
 # ────────────────────────────────────────────────────────────────────────────────
 # 1.2 — TOKENS E VARIÁVEIS DE AMBIENTE
@@ -20731,12 +20731,8 @@ async def atualizar_embed_meta(user_id):
                 except:
                     pass
 
-        # Envia o painel V2 com a imagem na MESMA mensagem dos botões.
-        arquivo_visual = cargos_info.get('arquivo_visual')
-        if arquivo_visual:
-            msg = await canal.send(view=view, file=arquivo_visual)
-        else:
-            msg = await canal.send(view=view)
+        # PATCH 011: painel 100% textual, no mesmo LayoutView dos botões.
+        msg = await canal.send(view=view)
 
         try:
             await BotaoPersistente.salvar_botao(msg.id, canal.id, f"meta_v2_{user_id}", {"user_id": user_id})
@@ -21506,178 +21502,20 @@ class MecanicoView(discord.ui.View):
 # COMPONENTS V2 — PAINEL DE META HÍBRIDO (LayoutView)
 # ════════════════════════════════════════════════════════════════════════════════
 # ────────────────────────────────────────────────────────────────────────────────
-# FUNÇÃO: _v2_montar_container
-# ────────────────────────────────────────────────────────────────────────────────
-# ────────────────────────────────────────────────────────────────────────────────
-# FUNÇÃO: _v2_montar_container — PATCH 001-D/E, V8.1.0
-# ────────────────────────────────────────────────────────────────────────────────
-# ────────────────────────────────────────────────────────────────────────────────
-# FUNÇÃO: gerar_imagem_meta_v2 — PATCH 010 / V8.10.0
-# ────────────────────────────────────────────────────────────────────────────────
-def gerar_imagem_meta_v2(user_id, nome, *, dinheiro, polvora, meta_dinheiro,
-                         meta_polvora, isento, tipo_regra, tipo_semana,
-                         coletivo_atual=0, coletivo_meta=0, acoes_atual=0,
-                         acoes_meta=0):
-    """Gera uma única imagem do painel com barras verdes contínuas, sem tocar nos dados.
-
-    O arquivo é enviado na MESMA mensagem dos botões V2, nunca como imagem solta.
-    A cor e o preenchimento das barras não determinam cobranças ou isenções.
-    """
-    from PIL import Image, ImageDraw, ImageFont
-
-    largura, margem = 820, 31
-    fundo, painel = '#15181F', '#22262E'
-    branco, secundario, verde = '#F4F5F7', '#BCC4CE', '#28C978'
-    linha, trilho, laranja = '#424852', '#101319', '#F6B443'
-    fonte_base = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
-    fonte_bold = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
-
-    def fonte(tamanho, bold=False):
-        try:
-            return ImageFont.truetype(fonte_bold if bold else fonte_base, tamanho)
-        except OSError:
-            return ImageFont.load_default()
-
-    f_titulo = fonte(25, True)
-    f_secao = fonte(20, True)
-    f_texto = fonte(19)
-    f_valor = fonte(19, True)
-    f_legenda = fonte(16)
-    f_status = fonte(19, True)
-
-    tem_coletiva = tipo_regra == 'soldado' and not isento and coletivo_meta > 0
-    tem_acoes = tipo_regra == 'acoes' and not isento and acoes_meta > 0
-    altura = 740 + (190 if (tem_coletiva or tem_acoes) else 0)
-    im = Image.new('RGB', (largura, altura), fundo)
-    d = ImageDraw.Draw(im)
-    d.rounded_rectangle((9, 9, largura-10, altura-10), radius=20, fill=painel, outline=linha, width=2)
-    d.rounded_rectangle((11, 11, 19, altura-12), radius=4, fill=verde)
-    x, fim = margem+9, largura-margem
-
-    def num(valor):
-        return f'{int(valor):,}'.replace(',', '.')
-
-    def dinheiro_br(valor):
-        return f'R$ {int(valor):,}'.replace(',', '.') + ',00'
-
-    def barra(y, atual, alvo):
-        d.rounded_rectangle((x, y, fim, y+19), radius=10, fill=trilho)
-        if alvo > 0:
-            percentual = min(1.0, max(0.0, float(atual) / float(alvo)))
-            cheio = int((fim-x)*percentual)
-            if cheio:
-                d.rounded_rectangle((x, y, x+max(cheio, 12), y+19), radius=9, fill=verde)
-
-    def escrever_partes(y, rotulo, valor, cor=branco):
-        # Um texto corrido é mais robusto para fontes diferentes e nomes longos.
-        d.text((x, y), rotulo, font=f_texto, fill=secundario)
-        avancar = d.textbbox((x, y), rotulo, font=f_texto)[2] - x + 8
-        d.text((x+avancar, y), valor, font=f_valor, fill=cor)
-
-    def separador(y):
-        d.line((x, y, fim, y), fill=linha, width=2)
-
-    def secao(y, titulo, alvo, atual, unidade):
-        d.text((x, y), titulo, font=f_secao, fill=branco)
-        if alvo > 0:
-            meta_txt = dinheiro_br(alvo) if unidade == 'dinheiro' else f'{num(alvo)} un'
-        else:
-            meta_txt = 'Não obrigatória'
-        atual_txt = dinheiro_br(atual) if unidade == 'dinheiro' else f'{num(atual)} un'
-        escrever_partes(y+39, 'Meta:', meta_txt)
-        escrever_partes(y+70, 'Dinheiro depositado:' if unidade == 'dinheiro' else 'Pólvora depositada:', atual_txt)
-        barra(y+110, atual, alvo)
-        if alvo > 0:
-            pct = max(0, round(atual * 100 / alvo))
-            dif = atual - alvo
-            if dif < 0:
-                detalhe = f'Faltam {dinheiro_br(-dif) if unidade == "dinheiro" else num(-dif) + " un"}'
-            elif dif > 0:
-                detalhe = f'Meta superada em {dinheiro_br(dif) if unidade == "dinheiro" else num(dif) + " un"}'
-            else:
-                detalhe = 'Meta atingida'
-            legenda = f'{pct}% concluído • {detalhe}'
-        else:
-            legenda = 'Contribuição adicional • sem obrigação semanal'
-        d.text((x, y+139), legenda, font=f_legenda, fill=secundario)
-        return y+190
-
-    d.text((x, 34), 'VIDA RASA 442 | META SEMANAL' if not tem_coletiva else 'VIDA RASA 442 | META COLETIVA', font=f_titulo, fill=branco)
-    # Nome longo é truncado somente na imagem; os dados e botões permanecem intactos.
-    nome_visivel = str(nome)
-    while d.textbbox((0,0),nome_visivel,font=f_texto)[2] > fim-x and len(nome_visivel)>4:
-        nome_visivel=nome_visivel[:-2]+'…'
-    d.text((x, 82), nome_visivel, font=f_texto, fill=secundario)
-    separador(128)
-
-    y=153
-    if tem_coletiva or tem_acoes:
-        titulo = 'META COLETIVA DOS SOLDADOS' if tem_coletiva else 'META DE AÇÕES'
-        atual = coletivo_atual if tem_coletiva else acoes_atual
-        alvo = coletivo_meta if tem_coletiva else acoes_meta
-        d.text((x, y), titulo, font=f_secao, fill=branco)
-        escrever_partes(y+39, 'Meta coletiva:', dinheiro_br(alvo))
-        escrever_partes(y+70, 'Total realizado:', dinheiro_br(atual))
-        barra(y+110, atual, alvo)
-        restante = max(0, alvo-atual)
-        d.text((x, y+139), f'{int(atual*100/alvo)}% concluído • Faltam {dinheiro_br(restante)}' if restante else 'Meta coletiva atingida', font=f_legenda, fill=secundario)
-        separador(y+180)
-        y+=200
-
-    if tem_coletiva or tem_acoes:
-        # Dinheiro de ações/coletivo NÃO é a mesma coluna de dinheiro depositado pelo membro.
-        titulo_dinheiro, titulo_polvora = 'DINHEIRO DO MEMBRO', 'PÓLVORA DO MEMBRO'
-    else:
-        titulo_dinheiro, titulo_polvora = 'META DE DINHEIRO', 'META DE PÓLVORA'
-    y=secao(y, titulo_dinheiro, meta_dinheiro if not isento else 0, dinheiro, 'dinheiro')
-    separador(y-9)
-    y=secao(y+13, titulo_polvora, meta_polvora if not isento else 0, polvora, 'polvora')
-    separador(y-9)
-
-    if isento:
-        status='ISENTO • CONTRIBUIÇÕES VOLUNTÁRIAS'
-        cor=verde
-        detalhe='Dinheiro e pólvora não geram obrigação semanal.'
-    elif tem_coletiva:
-        status='META COLETIVA CUMPRIDA' if coletivo_atual >= coletivo_meta else 'META COLETIVA EM ANDAMENTO'
-        cor=verde if coletivo_atual >= coletivo_meta else laranja
-        detalhe='Meta de Soldado compartilhada entre os integrantes.'
-    elif tem_acoes:
-        status='META DE AÇÕES CUMPRIDA' if acoes_atual >= acoes_meta else 'META DE AÇÕES EM ANDAMENTO'
-        cor=verde if acoes_atual >= acoes_meta else laranja
-        detalhe='O cálculo das ações permanece inalterado.'
-    else:
-        obr_din=meta_dinheiro>0
-        obr_pol=meta_polvora>0
-        completa=(not obr_din or dinheiro>=meta_dinheiro) and (not obr_pol or polvora>=meta_polvora)
-        status='META SEMANAL CUMPRIDA' if completa else 'META SEMANAL EM ANDAMENTO'
-        cor=verde if completa else laranja
-        nome_semana='Pólvora' if tipo_semana == 'polvora' else 'Dinheiro'
-        detalhe=f'Semana de {nome_semana} • depósito adicional não altera a obrigação.'
-
-    d.text((x,y+15),f'STATUS: {status}',font=f_status, fill=cor)
-    d.text((x,y+51),detalhe,font=f_legenda,fill=secundario)
-    d.text((x,altura-44),'VDR442 • Painel de acompanhamento semanal',font=f_legenda,fill=secundario)
-
-    imagem=io.BytesIO()
-    im.save(imagem, format='PNG', optimize=True)
-    imagem.seek(0)
-    return discord.File(imagem, filename=f'meta_visual_{int(user_id)}.png')
-
-
-# ────────────────────────────────────────────────────────────────────────────────
-# FUNÇÃO: _v2_montar_container — PATCH 010 / V8.10.0 (SOMENTE VISUAL)
+# FUNÇÃO: _v2_montar_container — PATCH 011 / V8.11.0 (SOMENTE VISUAL)
 # ────────────────────────────────────────────────────────────────────────────────
 async def _v2_montar_container(user_id):
-    """Monta os mesmos botões V2 com o visual MALTA e barras PNG reais.
+    """Painel V2 nativo do Discord, sem anexos ou imagens.
 
-    Metas, isenções, dívidas, consultas e regras financeiras NÃO são alteradas.
+    Mantém as regras, valores, permissões e callbacks já existentes. As barras
+    acompanham os valores reais sempre que a rotina de atualização é chamada.
     """
     try:
         guild = bot.get_guild(GUILD_ID)
         membro = guild.get_member(int(user_id)) if guild else None
         if not membro:
             return None, None
+
         regra = await obter_regra_meta_membro(membro)
         if not regra:
             return None, None
@@ -21688,6 +21526,7 @@ async def _v2_montar_container(user_id):
             meta = await conn.fetchrow('SELECT * FROM metas WHERE user_id=$1', str(user_id))
         if not meta:
             return None, None
+
         dividas = await buscar_dividas_usuario(user_id)
         dinheiro = int(meta['dinheiro'] or 0)
         polvora = int(meta['polvora_atual'] or 0)
@@ -21699,45 +21538,101 @@ async def _v2_montar_container(user_id):
         meta_polvora = int(regra.get('meta_polvora') or 0)
         meta_acoes = int(regra.get('meta_acoes') or 0)
         meta_soldado = int(regra.get('meta_soldado') or 0)
+        coletiva = tipo_regra == 'soldado' and not isento and meta_soldado > 0
+        acoes = tipo_regra == 'acoes' and not isento and meta_acoes > 0
+        total_coletivo = int(await buscar_total_soldado() or 0) if coletiva else 0
 
-        # Somente leitura da meta coletiva já calculada pelo sistema.
-        total_coletivo = await buscar_total_soldado() if tipo_regra == 'soldado' and not isento else 0
+        def barra_verde(atual, alvo):
+            """Barra textual verde (não usa mídia, Pillow nem anexos)."""
+            if alvo <= 0:
+                return '⬛⬛⬛⬛⬛⬛⬛⬛⬛⬛'
+            proporcao = max(0.0, min(float(atual) / float(alvo), 1.0))
+            cheios = min(10, int(proporcao * 10))
+            return '🟩' * cheios + '⬛' * (10 - cheios)
+
+        def detalhe_progresso(atual, alvo, tipo):
+            if alvo <= 0:
+                return 'Contribuição adicional • não interfere no cumprimento da meta'
+            percentual = max(0, round(100 * atual / alvo))
+            diferenca = int(atual) - int(alvo)
+            formato = formatar_dinheiro if tipo == 'dinheiro' else lambda x: f'{fmt_num(x)} un'
+            if diferenca < 0:
+                complemento = f'Faltam {formato(-diferenca)}'
+            elif diferenca > 0:
+                complemento = f'Meta superada em {formato(diferenca)}'
+            else:
+                complemento = 'Meta atingida'
+            return f'{percentual}% concluído • {complemento}'
+
+        def secao(titulo, atual, alvo, tipo, coletiva_rotulo=False):
+            unidade = tipo == 'polvora'
+            meta_txt = (f'{fmt_num(alvo)} un' if unidade else formatar_dinheiro(alvo)) if alvo > 0 else 'Não obrigatória'
+            atual_txt = f'{fmt_num(atual)} un' if unidade else formatar_dinheiro(atual)
+            nome_meta = 'Meta coletiva' if coletiva_rotulo else 'Meta'
+            nome_deposito = ('Pólvora depositada' if unidade else 'Dinheiro depositado')
+            if coletiva_rotulo:
+                nome_deposito += ' pelo grupo'
+            return (f'### {titulo}\n'
+                    f'{nome_meta}: **{meta_txt}**\n'
+                    f'{nome_deposito}: **{atual_txt}**\n'
+                    f'{barra_verde(atual, alvo)}\n'
+                    f'-# {detalhe_progresso(atual, alvo, tipo)}')
 
         container = discord.ui.Container(accent_color=discord.Color(0x29C777))
-        arquivo_visual = None
-        try:
-            arquivo_visual = gerar_imagem_meta_v2(
-                user_id, membro.display_name, dinheiro=dinheiro, polvora=polvora,
-                meta_dinheiro=meta_dinheiro, meta_polvora=meta_polvora,
-                isento=isento, tipo_regra=tipo_regra, tipo_semana=tipo_semana,
-                coletivo_atual=int(total_coletivo or 0), coletivo_meta=meta_soldado,
-                acoes_atual=dinheiro_acoes, acoes_meta=meta_acoes
-            )
-            container.add_item(discord.ui.MediaGallery(
-                discord.MediaGalleryItem(media=f'attachment://{arquivo_visual.filename}',
-                    description=f'Meta semanal de {membro.display_name}: dinheiro, pólvora e barras de progresso')
-            ))
-        except Exception:
-            # O painel NÃO pode deixar de existir por erro de Pillow ou de desenho.
-            logger.exception('⚠️ Imagem verde da meta indisponível para %s; usando texto seguro', user_id)
-            if arquivo_visual:
-                arquivo_visual.close()
-            arquivo_visual = None
-            def progresso_texto(valor, alvo):
-                if alvo <= 0:
-                    return 'Contribuição voluntária • sem obrigação'
-                pct = min(1.0, max(0.0, valor / alvo))
-                return f'🟢 `{"█" * int(pct * 20)}{"░" * (20-int(pct * 20))}` {int(valor*100/alvo)}%'
-            container.add_item(discord.ui.TextDisplay(
-                f'## META SEMANAL — {membro.display_name}\n'
-                f'### 💰 DINHEIRO\nMeta: {formatar_dinheiro(meta_dinheiro) if meta_dinheiro and not isento else "Não obrigatória"}\n'
-                f'Depositado: {formatar_dinheiro(dinheiro)}\n{progresso_texto(dinheiro, meta_dinheiro if not isento else 0)}\n'
-                f'### 🧨 PÓLVORA\nMeta: {fmt_num(meta_polvora) + " un" if meta_polvora and not isento else "Não obrigatória"}\n'
-                f'Depositado: {fmt_num(polvora)} un\n{progresso_texto(polvora, meta_polvora if not isento else 0)}'
-            ))
+        titulo_painel = '⚔️ VIDA RASA 442 | META COLETIVA' if coletiva else '🛡️ VIDA RASA 442 | META SEMANAL'
+        container.add_item(discord.ui.Section(
+            discord.ui.TextDisplay(f'## {titulo_painel}\n👤 **{membro.display_name}**'),
+            accessory=discord.ui.Thumbnail(membro.display_avatar.url)))
+        container.add_item(discord.ui.Separator())
 
-        # Valores textuais ocultos pela imagem não mudam dados; dívidas continuam
-        # expostas no próprio painel, exatamente como na versão anterior.
+        # Ações e Soldados possuem meta compartilhada em dinheiro de ações;
+        # depósitos individuais continuam visíveis, mas não são uma segunda cobrança.
+        if coletiva:
+            container.add_item(discord.ui.TextDisplay(
+                f'### ⚔️ META COLETIVA DOS SOLDADOS\n'
+                f'Meta coletiva: **{formatar_dinheiro(meta_soldado)}**\n'
+                f'Total realizado pelo grupo: **{formatar_dinheiro(total_coletivo)}**\n'
+                f'{barra_verde(total_coletivo, meta_soldado)}\n'
+                f'-# {detalhe_progresso(total_coletivo, meta_soldado, "dinheiro")}'))
+            container.add_item(discord.ui.Separator())
+        elif acoes:
+            container.add_item(discord.ui.TextDisplay(
+                f'### ⚔️ META DE AÇÕES\n'
+                f'Meta: **{formatar_dinheiro(meta_acoes)}**\n'
+                f'Total realizado: **{formatar_dinheiro(dinheiro_acoes)}**\n'
+                f'{barra_verde(dinheiro_acoes, meta_acoes)}\n'
+                f'-# {detalhe_progresso(dinheiro_acoes, meta_acoes, "dinheiro")}'))
+            container.add_item(discord.ui.Separator())
+
+        alvo_dinheiro = 0 if (isento or coletiva or acoes) else meta_dinheiro
+        alvo_polvora = 0 if (isento or coletiva or acoes) else meta_polvora
+        container.add_item(discord.ui.TextDisplay(secao('💰 META DE DINHEIRO', dinheiro, alvo_dinheiro, 'dinheiro')))
+        container.add_item(discord.ui.Separator())
+        container.add_item(discord.ui.TextDisplay(secao('🧨 META DE PÓLVORA', polvora, alvo_polvora, 'polvora')))
+        container.add_item(discord.ui.Separator())
+
+        if isento:
+            status = '🛡️ STATUS: ISENTO • CONTRIBUIÇÕES VOLUNTÁRIAS'
+            descricao = 'Dinheiro e pólvora depositados não geram obrigação semanal.'
+        elif coletiva:
+            status = ('✅ STATUS: META COLETIVA CUMPRIDA' if total_coletivo >= meta_soldado
+                      else '⏳ STATUS: META COLETIVA EM ANDAMENTO')
+            descricao = 'Progresso compartilhado entre Soldados; depósitos individuais acima são adicionais.'
+        elif acoes:
+            status = ('✅ STATUS: META DE AÇÕES CUMPRIDA' if dinheiro_acoes >= meta_acoes
+                      else '⏳ STATUS: META DE AÇÕES EM ANDAMENTO')
+            descricao = 'As regras da meta de ações permanecem inalteradas.'
+        else:
+            obrigatorio_dinheiro = meta_dinheiro > 0
+            obrigatorio_polvora = meta_polvora > 0
+            cumprida = ((not obrigatorio_dinheiro or dinheiro >= meta_dinheiro) and
+                        (not obrigatorio_polvora or polvora >= meta_polvora))
+            nome_semana = 'PÓLVORA' if tipo_semana == 'polvora' else 'DINHEIRO'
+            status = (f'✅ STATUS: META DE {nome_semana} CUMPRIDA' if cumprida
+                      else f'⏳ STATUS: META DE {nome_semana} EM ANDAMENTO')
+            descricao = f'Semana de {nome_semana.lower()} • depósitos não obrigatórios são adicionais.'
+        container.add_item(discord.ui.TextDisplay(f'**{status}**\n-# {descricao}'))
+
         if dividas['dinheiro'] > 0 or dividas['polvora'] > 0:
             container.add_item(discord.ui.Separator())
             texto_div = ''
@@ -21754,7 +21649,6 @@ async def _v2_montar_container(user_id):
             'is_mecanico': CARGO_MECANICO_ID in [r.id for r in membro.roles],
             'is_isento': isento,
             'ponto_ativo': None,
-            'arquivo_visual': arquivo_visual,
         }
         return container, cargos_info
     except Exception:
@@ -31390,11 +31284,8 @@ class BotaoPersistente:
                             container, cargos_info = await _v2_montar_container(user_id)
                             if container:
                                 view = V2MetaView(user_id, container, cargos_info)
-                                arquivo_visual = cargos_info.get('arquivo_visual')
-                                if arquivo_visual:
-                                    await msg.edit(view=view, attachments=[arquivo_visual])
-                                else:
-                                    await msg.edit(view=view)
+                                # PATCH 011: remove o PNG antigo ao restaurar o painel.
+                                await msg.edit(view=view, attachments=[])
                         except Exception as e:
                             logger.error(f"❌ Erro ao restaurar painel V2 {tipo}: {e}")
                         continue
@@ -35510,6 +35401,16 @@ async def restaurar_botoes_metas():
                 )
                 falhas += 1
                 continue
+
+            # PATCH 011: converte painéis antigos de imagem para texto no deploy,
+            # mantendo a mesma mensagem e os mesmos botões persistentes.
+            try:
+                await mensagem_v2.edit(view=view, attachments=[])
+            except Exception:
+                logger.exception(
+                    '⚠️ Não foi possível atualizar o visual V2 de %s; '
+                    'os callbacks serão restaurados normalmente.', uid
+                )
 
             bot.add_view(
                 view,
