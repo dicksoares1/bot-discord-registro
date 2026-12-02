@@ -1,5 +1,5 @@
 #════════════════════════════════════════════════════════════════════════════════
-# ║  BOT VDR V8.15.0 — PATCH 015 COMPLETO E ORGANIZADO                                      ║
+# ║  BOT VDR V8.16.0 — PATCH 016 COMPLETO E ORGANIZADO                                      ║
 # ║  Vida Rasa 442 • Sistema de Gerenciamento                                  ║
 # ════════════════════════════════════════════════════════════════════════════════
 # ║  01. Configurações Globais                                                 ║
@@ -96,8 +96,8 @@ bot = commands.Bot(command_prefix="!", intents=discord.Intents.all())
 # ────────────────────────────────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO, handlers=[logging.StreamHandler(sys.stdout)])
 logger = logging.getLogger('VDR_BOT_V8')
-VERSAO_BOT = 'V8.15.0'  # PATCH 015 — verificação dos comprovantes
-PATCH_ATUAL = 'PATCH 015'
+VERSAO_BOT = 'V8.16.0'  # PATCH 016 — imagem única por card
+PATCH_ATUAL = 'PATCH 016'
 
 # ────────────────────────────────────────────────────────────────────────────────
 # 1.2 — TOKENS E VARIÁVEIS DE AMBIENTE
@@ -11695,6 +11695,25 @@ async def preparar_transferencias_v840():
                     WHERE situacao='processando' AND mensagem_origem IS NULL
                       AND criada_em < NOW() - INTERVAL '15 minutes'
                 ''')
+                # PATCH 016 — referência ao arquivo preservado no canal administrativo.
+                await conn.execute('''
+                    ALTER TABLE vendas_transferencias_lotes_v840
+                    ADD COLUMN IF NOT EXISTS canal_arquivo_fonte VARCHAR(30)
+                ''')
+                await conn.execute('''
+                    ALTER TABLE vendas_transferencias_lotes_v840
+                    ADD COLUMN IF NOT EXISTS mensagem_arquivo_fonte VARCHAR(30)
+                ''')
+                await conn.execute('''
+                    CREATE TABLE IF NOT EXISTS vendas_arquivos_comprovantes_v816 (
+                        solicitacao_id BIGINT PRIMARY KEY
+                            REFERENCES vendas_transferencias_solicitacoes_v840(id),
+                        canal_id VARCHAR(30) NOT NULL,
+                        mensagem_id VARCHAR(30) NOT NULL,
+                        nome_arquivo VARCHAR(200) NOT NULL,
+                        criado_em TIMESTAMP DEFAULT NOW()
+                    )
+                ''')
         return True
     except Exception:
         logger.exception('❌ PATCH 007: falha ao preparar repasses e exclusões')
@@ -12136,6 +12155,85 @@ async def confirmar_comprovante_no_discord_v815(canal, mensagem_id, nome_arquivo
 
 
 # ───────────────────────────────────────────────────────────────────────────────
+# FUNÇÃO: url_transferencia_equivalente_v816
+# PATCH 016 — compara endereço do arquivo ignorando tokens CDN temporários
+# ───────────────────────────────────────────────────────────────────────────────
+def url_transferencia_equivalente_v816(atual, esperado):
+    from urllib.parse import urlsplit, unquote
+    if not atual or not esperado:
+        return False
+    try:
+        a = urlsplit(str(atual))
+        b = urlsplit(str(esperado))
+        # CDN pode variar query de assinatura após fetch, mas os IDs do path
+        # e o nome do arquivo devem permanecer idênticos.
+        return (a.scheme in ('http', 'https') and b.scheme in ('http', 'https')
+                and unquote(a.path).rstrip('/') == unquote(b.path).rstrip('/')
+                and a.netloc.lower() in ('cdn.discordapp.com', 'media.discordapp.net')
+                and b.netloc.lower() in ('cdn.discordapp.com', 'media.discordapp.net'))
+    except Exception:
+        return False
+
+
+# ───────────────────────────────────────────────────────────────────────────────
+# FUNÇÃO: arquivar_imagem_transferencia_v816
+# PATCH 016 — preserva o arquivo fora de Finalizados e retorna URL para embed
+# ───────────────────────────────────────────────────────────────────────────────
+async def arquivar_imagem_transferencia_v816(solicitacao_id, anexo, nome_arquivo, pool):
+    canal = bot.get_channel(CANAL_AUDITORIA_ID)
+    if canal is None:
+        raise RuntimeError('Canal de Auditoria indisponível para preservar o arquivo.')
+    guild = canal.guild
+    membro = guild.me or guild.get_member(bot.user.id)
+    if membro is None:
+        raise RuntimeError('Não foi possível verificar as permissões de Auditoria.')
+    permissoes = canal.permissions_for(membro)
+    if not (permissoes.view_channel and permissoes.read_message_history and
+            permissoes.send_messages and permissoes.attach_files):
+        raise PermissionError('O bot precisa de Ver/Ler/Enviar/Anexar no canal de Auditoria.')
+    async with pool.acquire() as conn:
+        existente = await conn.fetchrow('''
+            SELECT canal_id, mensagem_id, nome_arquivo
+            FROM vendas_arquivos_comprovantes_v816
+            WHERE solicitacao_id=$1
+        ''', int(solicitacao_id))
+    if existente:
+        arquivo_canal = bot.get_channel(int(existente['canal_id']))
+        if arquivo_canal is None:
+            raise RuntimeError('O canal do arquivo anterior não está acessível.')
+        try:
+            arquivado = await arquivo_canal.fetch_message(int(existente['mensagem_id']))
+        except discord.NotFound as erro:
+            raise RuntimeError('Cópia de arquivo anterior não foi encontrada; procure a administração.') from erro
+        for item in arquivado.attachments:
+            if item.filename == existente['nome_arquivo']:
+                return arquivado, item.url
+        raise RuntimeError('Cópia de arquivo anterior está sem anexo; original preservado.')
+    # Salva antes da finalização: uma falha financeira posterior não apaga o
+    # único arquivo. O banco identifica a cópia quando a solicitação é retomada.
+    arquivo = await anexo.to_file(filename=nome_arquivo)
+    mensagem = await canal.send(content=f'📁 VDR442 • Arquivo de repasse • Solicitação #{solicitacao_id}',
+                                file=arquivo)
+    destino = await canal.fetch_message(mensagem.id)
+    salvo = next((a for a in destino.attachments if a.filename == nome_arquivo), None)
+    if salvo is None:
+        raise RuntimeError('O Discord não confirmou o arquivo na Auditoria.')
+    try:
+        async with pool.acquire() as conn:
+            await conn.execute('''
+                INSERT INTO vendas_arquivos_comprovantes_v816 (
+                    solicitacao_id, canal_id, mensagem_id, nome_arquivo)
+                VALUES ($1,$2,$3,$4)
+                ON CONFLICT (solicitacao_id) DO NOTHING
+            ''', int(solicitacao_id), str(canal.id), str(destino.id), nome_arquivo)
+    except Exception:
+        logger.exception('❌ PATCH 016: falha registrando arquivo na Auditoria')
+        # Não apagar a imagem, pois já pode ser a única cópia válida.
+        raise
+    return destino, salvo.url
+
+
+# ───────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: processar_print_transferencia_v840
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
@@ -12171,6 +12269,7 @@ async def processar_print_transferencia_v840(message: discord.Message):
     card_anterior = None
     anexo_inserido = False
     mensagem_criada = False
+    arquivo_fonte = None
     gravou_banco = False
     etapa = 'identificar solicitação'
 
@@ -12217,8 +12316,8 @@ async def processar_print_transferencia_v840(message: discord.Message):
             raise PermissionError('Faltam Ver Canal/Ler Histórico na Central de Transferências.')
         if not destino_permissoes.view_channel or not destino_permissoes.read_message_history:
             raise PermissionError('Faltam Ver Canal/Ler Histórico em Pedidos Finalizados.')
-        if not destino_permissoes.embed_links or not destino_permissoes.attach_files:
-            raise PermissionError('Faltam Incorporar Links/Anexar Arquivos em Pedidos Finalizados.')
+        if not destino_permissoes.embed_links:
+            raise PermissionError('Falta Incorporar Links em Pedidos Finalizados.')
         # Gerenciar Mensagens NÃO é requisito para conciliar um repasse: somente
         # para excluir o print original, o que ocorre depois e tem fila própria.
 
@@ -12268,17 +12367,19 @@ async def processar_print_transferencia_v840(message: discord.Message):
                     ''', entrega, numero)
                     detalhes.append((numero, parcela, str(organizacao), valor))
 
-        etapa = 'baixar imagem do Discord'
+        etapa = 'arquivar imagem no canal administrativo'
         extensao = '.png'
         if anexo.filename.lower().endswith(('.jpg', '.jpeg')):
             extensao = '.jpg'
         elif anexo.filename.lower().endswith('.webp'):
             extensao = '.webp'
         nome_arquivo = f'vdr442_repasse_{pedido["id"]}_{message.id}{extensao}'
-        prefixo_arquivo = f'vdr442_repasse_{pedido["id"]}_'
-        arquivo = await anexo.to_file(filename=nome_arquivo)
+        arquivo_fonte, url = await arquivar_imagem_transferencia_v816(
+            pedido['id'], anexo, nome_arquivo, pool)
+        if not url:
+            raise RuntimeError('A imagem não pôde ser preservada na Auditoria.')
 
-        etapa = 'arquivar comprovante'
+        etapa = 'exibir comprovante sem anexos avulsos em Finalizados'
         if len(preliminar) == 1:
             chave = preliminar[0]
             if not chave[4]:
@@ -12288,34 +12389,34 @@ async def processar_print_transferencia_v840(message: discord.Message):
                 raise RuntimeError('O card de Finalizados está sem embed.')
             card_anterior = msg_arquivo.embeds[0].copy()
             atualizado = card_anterior.copy()
-            # Recupera arquivo anterior mesmo quando o Discord oculta os anexos
-            # incorporados ao embed da lista message.attachments.
-            url = verificar_comprovante_arquivado_v815(msg_arquivo, nome_arquivo)
-            if not url:
-                atualizado.set_image(url=f'attachment://{nome_arquivo}')
-                msg_arquivo = await msg_arquivo.edit(
-                    embed=atualizado, attachments=[*msg_arquivo.attachments, arquivo])
-                anexo_inserido = True
-                # Não depender apenas dos attachments retornados pelo edit().
-                msg_arquivo, url = await confirmar_comprovante_no_discord_v815(
-                    destino, msg_arquivo.id, nome_arquivo)
-                if not url:
-                    raise RuntimeError(
-                        'Não foi possível confirmar a imagem no card finalizado; '
-                        'o print original foi preservado.')
+            atualizado.set_image(url=url)
+            # Somente anexos de repasses antigos são removidos; outros anexos
+            # eventualmente existentes no card são preservados.
+            anexos_mantidos = [a for a in msg_arquivo.attachments
+                                if not a.filename.startswith('vdr442_repasse_')]
+            msg_arquivo = await msg_arquivo.edit(embed=atualizado,
+                                                  attachments=anexos_mantidos)
+            anexo_inserido = True
+            verificado = await destino.fetch_message(msg_arquivo.id)
+            if not verificado.embeds or not verificado.embeds[0].image or not (
+                    url_transferencia_equivalente_v816(
+                        verificado.embeds[0].image.url, url)):
+                raise RuntimeError('O Discord não confirmou a imagem dentro do card finalizado.')
+            msg_arquivo = verificado
         else:
             if not destino_permissoes.send_messages:
                 raise PermissionError('Falta Enviar Mensagens em Pedidos Finalizados para lotes coletivos.')
-            # Em uma interrupção entre publicar e gravar no banco, encontra o
-            # mesmo comprovante pelo prefixo estável e evita duplicação visual.
-            async for antiga in destino.history(limit=200):
-                if (antiga.author.id == bot.user.id and
-                        verificar_comprovante_arquivado_v815(antiga, nome_arquivo)):
+            # Recuperação idempotente: localizar card criado antes de uma queda,
+            # sem gerar um segundo comprovante coletivo.
+            async for antiga in destino.history(limit=250):
+                if (antiga.author.id == bot.user.id and antiga.embeds and
+                        antiga.embeds[0].footer and
+                        f'Solicitação #{pedido["id"]}' in (antiga.embeds[0].footer.text or '') and
+                        antiga.embeds[0].image and
+                        url_transferencia_equivalente_v816(antiga.embeds[0].image.url, url)):
                     msg_arquivo = antiga
                     break
-            if msg_arquivo:
-                url = verificar_comprovante_arquivado_v815(msg_arquivo, nome_arquivo)
-            else:
+            if msg_arquivo is None:
                 resumo = '\n'.join(
                     f'• **Pedido #{n} / parcela {p}** — {org}: {formatar_valor_repasses_v840(v)}'
                     for n, p, org, v in detalhes)
@@ -12326,16 +12427,18 @@ async def processar_print_transferencia_v840(message: discord.Message):
                                  f'📦 **Vendas incluídas:** {len(preliminar)}\n\n'
                                  f'**ORGANIZAÇÕES E VALORES**\n{resumo[:3200]}'),
                     color=0x2ECC71, timestamp=agora())
-                embed.set_image(url=f'attachment://{nome_arquivo}')
+                # URL do arquivo preservado em canal administrativo: NÃO anexar
+                # o arquivo ao card (evita a segunda miniatura na interface).
+                embed.set_image(url=url)
                 embed.set_footer(text=f'VDR442 • Solicitação #{pedido["id"]}')
-                msg_arquivo = await destino.send(embed=embed, file=arquivo)
+                msg_arquivo = await destino.send(embed=embed)
                 mensagem_criada = True
-                msg_arquivo, url = await confirmar_comprovante_no_discord_v815(
-                    destino, msg_arquivo.id, nome_arquivo)
-                if not url:
-                    raise RuntimeError(
-                        'Não foi possível confirmar a imagem no lote coletivo; '
-                        'o print original foi preservado.')
+            verificado = await destino.fetch_message(msg_arquivo.id)
+            if not verificado.embeds or not verificado.embeds[0].image or not (
+                    url_transferencia_equivalente_v816(
+                        verificado.embeds[0].image.url, url)):
+                raise RuntimeError('O Discord não confirmou a imagem do lote coletivo.')
+            msg_arquivo = verificado
 
         etapa = 'conciliar valores no PostgreSQL'
         async with pool.acquire() as conn:
@@ -12354,9 +12457,11 @@ async def processar_print_transferencia_v840(message: discord.Message):
                     raise RuntimeError('Saldos mudaram durante o arquivo; não houve débito.')
                 lote = await conn.fetchval('''
                     INSERT INTO vendas_transferencias_lotes_v840 (
-                        solicitado_por, valor, mensagem_origem, mensagem_arquivo, comprovante_url
-                    ) VALUES ($1,$2,$3,$4,$5) RETURNING id
-                ''', usuario, int(pedido['valor']), str(message.id), str(msg_arquivo.id), url)
+                        solicitado_por, valor, mensagem_origem, mensagem_arquivo,
+                        comprovante_url, canal_arquivo_fonte, mensagem_arquivo_fonte
+                    ) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id
+                ''', usuario, int(pedido['valor']), str(message.id), str(msg_arquivo.id),
+                    url, str(arquivo_fonte.channel.id), str(arquivo_fonte.id))
                 for entrega, parcela, _, valor, _ in lancamentos:
                     await conn.execute('''
                         INSERT INTO vendas_transferencias_itens_v840 (
@@ -12426,9 +12531,7 @@ async def processar_print_transferencia_v840(message: discord.Message):
                 if mensagem_criada:
                     await msg_arquivo.delete()
                 elif card_anterior is not None:
-                    antigos = [a for a in msg_arquivo.attachments
-                               if not a.filename.startswith(prefixo_arquivo)]
-                    await msg_arquivo.edit(embed=card_anterior, attachments=antigos)
+                    await msg_arquivo.edit(embed=card_anterior)
             except Exception:
                 logger.exception('⚠️ PATCH 009: não foi possível desfazer o comprovante sem conciliação')
         if pedido:
@@ -12472,18 +12575,18 @@ async def processar_print_transferencia_v840(message: discord.Message):
 # PATCH 009 — só exclui o original após verificar o arquivo no Discord
 # ───────────────────────────────────────────────────────────────────────────────
 async def limpar_prints_transferencias_v870(limite=40, mensagem_especifica=None):
-    """Limpa prints conciliados, sem desarquivar o único comprovante disponível.
+    # Apaga o original apenas após validar arquivo preservado e embed final.
 
-    Cada falha é isolada; sem Gerenciar Mensagens, o lote continua quitado e
-    somente a limpeza permanece na fila para as próximas tentativas.
-    """
+    # PATCH 016: mídia no canal Auditoria, embed sem anexo no Finalizados.
+    # Lotes anteriores permanecem compatíveis com o PATCH 015.
     pool = await get_pool()
     if pool is None:
         return 0
     async with pool.acquire() as conn:
         rows = await conn.fetch('''
             SELECT p.mensagem_id, p.canal_id, p.lote_id, l.mensagem_arquivo,
-                   l.comprovante_url
+                   l.comprovante_url, l.canal_arquivo_fonte,
+                   l.mensagem_arquivo_fonte
             FROM vendas_prints_exclusao_v870 p
             JOIN vendas_transferencias_lotes_v840 l ON l.id=p.lote_id
             WHERE p.excluido=FALSE AND l.mensagem_arquivo IS NOT NULL
@@ -12495,45 +12598,51 @@ async def limpar_prints_transferencias_v870(limite=40, mensagem_especifica=None)
     for row in rows:
         sucesso = False
         try:
-            canal = bot.get_channel(int(row['canal_id']))
-            if canal is None or destino is None:
-                logger.warning('⚠️ PATCH 009: canais indisponíveis para limpar print %s',
-                               row['mensagem_id'])
+            origem = bot.get_channel(int(row['canal_id']))
+            if origem is None or destino is None:
+                logger.warning('⚠️ PATCH 016: canal indisponível para limpar %s', row['mensagem_id'])
                 continue
-            # A gravação do banco por si só não prova que o anexo ainda existe.
-            try:
-                arquivado = await destino.fetch_message(int(row['mensagem_arquivo']))
-                # O Discord pode omitir da lista de anexos imagens usadas no embed.
-                # Confirma o MESMO arquivo do lote, sem confiar apenas no banco.
-                from urllib.parse import unquote, urlsplit
-                endereco_salvo = str(row['comprovante_url'] or '')
-                nome_salvo = unquote(urlsplit(endereco_salvo).path).rsplit('/', 1)[-1]
-                if (not nome_salvo.startswith('vdr442_repasse_') or
-                        not nome_salvo.rsplit('.', 1)[-1].lower() in ('png', "jpg", "jpeg", "webp") or
-                        not verificar_comprovante_arquivado_v815(arquivado, nome_salvo)):
-                    logger.error('❌ PATCH 015: comprovante do lote %s não confirmado no card',
-                                 row['lote_id'])
+            final = await destino.fetch_message(int(row['mensagem_arquivo']))
+            arquivo_url = str(row['comprovante_url'] or '')
+            if row['mensagem_arquivo_fonte']:
+                # Novo fluxo: verificação de duas referências independentes.
+                arquivo_canal = bot.get_channel(int(row['canal_arquivo_fonte']))
+                if arquivo_canal is None:
+                    logger.error('❌ PATCH 016: canal de arquivo indisponível, lote %s', row['lote_id'])
                     continue
-            except (discord.NotFound, discord.Forbidden):
-                logger.error('❌ PATCH 009: arquivo do lote %s inacessível; original preservado',
-                             row['lote_id'])
-                continue
-            original = None
+                fonte = await arquivo_canal.fetch_message(int(row['mensagem_arquivo_fonte']))
+                if not any(url_transferencia_equivalente_v816(a.url, arquivo_url)
+                           for a in fonte.attachments):
+                    logger.error('❌ PATCH 016: cópia permanente não encontrada, lote %s', row['lote_id'])
+                    continue
+                if not final.embeds or not final.embeds[0].image or not (
+                        url_transferencia_equivalente_v816(
+                            final.embeds[0].image.url, arquivo_url)):
+                    logger.error('❌ PATCH 016: imagem fora do card final, lote %s', row['lote_id'])
+                    continue
+            else:
+                # Arquivo anterior ao PATCH 016: não desarquivar por engano.
+                from urllib.parse import unquote, urlsplit
+                nome = unquote(urlsplit(arquivo_url).path).rsplit('/', 1)[-1]
+                if (not nome.startswith('vdr442_repasse_') or
+                        not verificar_comprovante_arquivado_v815(final, nome)):
+                    logger.error('❌ PATCH 016: arquivo legado não confirmado, lote %s', row['lote_id'])
+                    continue
             try:
-                original = await canal.fetch_message(int(row['mensagem_id']))
+                original = await origem.fetch_message(int(row['mensagem_id']))
             except discord.NotFound:
                 sucesso = True
-            if original is not None:
+            else:
                 await original.delete()
                 sucesso = True
         except discord.Forbidden:
-            logger.warning('⚠️ PATCH 009: falta Gerenciar Mensagens no canal %s; '
-                           'print %s será preservado', row['canal_id'], row['mensagem_id'])
+            logger.warning('⚠️ PATCH 016: falta permissão para limpar %s', row['mensagem_id'])
+        except discord.NotFound:
+            logger.warning('⚠️ PATCH 016: comprovante não encontrado; original preservado, lote %s', row['lote_id'])
         except discord.HTTPException as erro:
-            logger.warning('⚠️ PATCH 009: Discord HTTP %s ao limpar print %s',
-                           erro.status, row['mensagem_id'])
+            logger.warning('⚠️ PATCH 016: HTTP %s ao limpar %s', erro.status, row['mensagem_id'])
         except Exception:
-            logger.exception('❌ PATCH 009: falha de limpeza do print %s', row['mensagem_id'])
+            logger.exception('❌ PATCH 016: falha de limpeza %s', row['mensagem_id'])
         finally:
             try:
                 async with pool.acquire() as conn:
@@ -12545,8 +12654,7 @@ async def limpar_prints_transferencias_v870(limite=40, mensagem_especifica=None)
                          WHERE mensagem_id=$1
                     ''', row['mensagem_id'], sucesso)
             except Exception:
-                logger.exception('❌ PATCH 009: falha salvando resultado de limpeza %s',
-                                 row['mensagem_id'])
+                logger.exception('❌ PATCH 016: falha salvando limpeza %s', row['mensagem_id'])
         if sucesso:
             removidos += 1
     return removidos
