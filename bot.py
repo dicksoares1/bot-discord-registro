@@ -1,5 +1,5 @@
 #════════════════════════════════════════════════════════════════════════════════
-# ║  BOT VDR V8.14.0 — PATCH 014 COMPLETO E ORGANIZADO                                      ║
+# ║  BOT VDR V8.15.0 — PATCH 015 COMPLETO E ORGANIZADO                                      ║
 # ║  Vida Rasa 442 • Sistema de Gerenciamento                                  ║
 # ════════════════════════════════════════════════════════════════════════════════
 # ║  01. Configurações Globais                                                 ║
@@ -96,8 +96,8 @@ bot = commands.Bot(command_prefix="!", intents=discord.Intents.all())
 # ────────────────────────────────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO, handlers=[logging.StreamHandler(sys.stdout)])
 logger = logging.getLogger('VDR_BOT_V8')
-VERSAO_BOT = 'V8.14.0'  # PATCH 014 — organização visual dos painéis de metas
-PATCH_ATUAL = 'PATCH 014'
+VERSAO_BOT = 'V8.15.0'  # PATCH 015 — verificação dos comprovantes
+PATCH_ATUAL = 'PATCH 015'
 
 # ────────────────────────────────────────────────────────────────────────────────
 # 1.2 — TOKENS E VARIÁVEIS DE AMBIENTE
@@ -12063,6 +12063,79 @@ async def anexar_repasses_ao_card_v840(entrega_id, numero_parcela):
 
 
 # ───────────────────────────────────────────────────────────────────────────────
+# FUNÇÃO: verificar_comprovante_arquivado_v815
+# PATCH 015 — reconhece anexos visíveis e imagens incorporadas em embeds
+# ───────────────────────────────────────────────────────────────────────────────
+def verificar_comprovante_arquivado_v815(mensagem, nome_arquivo=None):
+    """Retorna URL de evidência efetiva ou None, sem confiar no mero upload.
+
+    Discord pode ocultar de Message.attachments arquivos usados como imagem
+    no embed. Aceitamos um anexo identificável ou a imagem de embed que aponta
+    para o arquivo esperado e já possui URL/proxy CDN resolvida. A referência
+    attachment:// sozinha NÃO comprova upload bem-sucedido.
+    """
+    from urllib.parse import unquote, urlsplit
+
+    esperado = (nome_arquivo or '').strip()
+    if not esperado:
+        return None
+
+    def eh_o_arquivo(url):
+        if not url:
+            return False
+        try:
+            parte = unquote(urlsplit(str(url)).path).rsplit('/', 1)[-1]
+            return parte == esperado
+        except Exception:
+            return False
+
+    for anexo in getattr(mensagem, 'attachments', ()) or ():
+        if getattr(anexo, 'filename', None) == esperado:
+            endereco = str(getattr(anexo, 'url', '') or '')
+            if endereco.startswith(('https://', 'http://')):
+                return endereco
+
+    for embed in getattr(mensagem, 'embeds', ()) or ():
+        imagem = getattr(embed, 'image', None)
+        if not imagem:
+            continue
+        url = str(getattr(imagem, 'url', '') or '')
+        proxy = str(getattr(imagem, 'proxy_url', '') or '')
+        # CDN/proxy da imagem embutida; não confundir com thumbnail ou outra foto.
+        if eh_o_arquivo(url) and url.startswith(('https://', 'http://')):
+            return url
+        if (url == f'attachment://{esperado}' and
+                proxy.startswith(('https://', 'http://')) and
+                ('/attachments/' in proxy or eh_o_arquivo(proxy))):
+            return proxy
+        if eh_o_arquivo(proxy) and proxy.startswith(('https://', 'http://')):
+            return proxy
+    return None
+
+
+# ───────────────────────────────────────────────────────────────────────────────
+# FUNÇÃO: confirmar_comprovante_no_discord_v815
+# PATCH 015 — busca o card novamente para confirmar o arquivo incorporado
+# ───────────────────────────────────────────────────────────────────────────────
+async def confirmar_comprovante_no_discord_v815(canal, mensagem_id, nome_arquivo,
+                                                 tentativas=3):
+    """Confirma persistência no próprio Discord antes da conciliação financeira.
+
+    O retorno da edição pode omitir anexos de embed. A consulta separada detecta
+    a imagem efetivamente registrada, sem considerar attachment:// isolado.
+    """
+    quantidade = max(1, min(int(tentativas), 5))
+    for indice in range(quantidade):
+        mensagem = await canal.fetch_message(int(mensagem_id))
+        url = verificar_comprovante_arquivado_v815(mensagem, nome_arquivo)
+        if url:
+            return mensagem, url
+        if indice < quantidade - 1:
+            await asyncio.sleep(0.7 * (indice + 1))
+    return mensagem, None
+
+
+# ───────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: processar_print_transferencia_v840
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
@@ -12215,36 +12288,33 @@ async def processar_print_transferencia_v840(message: discord.Message):
                 raise RuntimeError('O card de Finalizados está sem embed.')
             card_anterior = msg_arquivo.embeds[0].copy()
             atualizado = card_anterior.copy()
-            existente_anexo = next(
-                (a for a in msg_arquivo.attachments if a.filename.startswith(prefixo_arquivo)), None)
-            if existente_anexo:
-                # Recuperação segura de imagem anexada antes de um reinício.
-                atualizado.set_image(url=existente_anexo.url)
-                url = existente_anexo.url
-            else:
+            # Recupera arquivo anterior mesmo quando o Discord oculta os anexos
+            # incorporados ao embed da lista message.attachments.
+            url = verificar_comprovante_arquivado_v815(msg_arquivo, nome_arquivo)
+            if not url:
                 atualizado.set_image(url=f'attachment://{nome_arquivo}')
                 msg_arquivo = await msg_arquivo.edit(
                     embed=atualizado, attachments=[*msg_arquivo.attachments, arquivo])
                 anexo_inserido = True
-                salvo = next((a for a in msg_arquivo.attachments
-                              if a.filename == nome_arquivo), None)
-                if salvo is None:
-                    raise RuntimeError('Discord não confirmou o arquivo no card finalizado.')
-                url = salvo.url
+                # Não depender apenas dos attachments retornados pelo edit().
+                msg_arquivo, url = await confirmar_comprovante_no_discord_v815(
+                    destino, msg_arquivo.id, nome_arquivo)
+                if not url:
+                    raise RuntimeError(
+                        'Não foi possível confirmar a imagem no card finalizado; '
+                        'o print original foi preservado.')
         else:
             if not destino_permissoes.send_messages:
                 raise PermissionError('Falta Enviar Mensagens em Pedidos Finalizados para lotes coletivos.')
             # Em uma interrupção entre publicar e gravar no banco, encontra o
             # mesmo comprovante pelo prefixo estável e evita duplicação visual.
             async for antiga in destino.history(limit=200):
-                if antiga.author.id == bot.user.id and any(
-                        a.filename.startswith(prefixo_arquivo) for a in antiga.attachments):
+                if (antiga.author.id == bot.user.id and
+                        verificar_comprovante_arquivado_v815(antiga, nome_arquivo)):
                     msg_arquivo = antiga
                     break
             if msg_arquivo:
-                salvo = next(a for a in msg_arquivo.attachments
-                             if a.filename.startswith(prefixo_arquivo))
-                url = salvo.url
+                url = verificar_comprovante_arquivado_v815(msg_arquivo, nome_arquivo)
             else:
                 resumo = '\n'.join(
                     f'• **Pedido #{n} / parcela {p}** — {org}: {formatar_valor_repasses_v840(v)}'
@@ -12260,11 +12330,12 @@ async def processar_print_transferencia_v840(message: discord.Message):
                 embed.set_footer(text=f'VDR442 • Solicitação #{pedido["id"]}')
                 msg_arquivo = await destino.send(embed=embed, file=arquivo)
                 mensagem_criada = True
-                salvo = next((a for a in msg_arquivo.attachments
-                              if a.filename == nome_arquivo), None)
-                if salvo is None:
-                    raise RuntimeError('Discord não confirmou o arquivo do lote coletivo.')
-                url = salvo.url
+                msg_arquivo, url = await confirmar_comprovante_no_discord_v815(
+                    destino, msg_arquivo.id, nome_arquivo)
+                if not url:
+                    raise RuntimeError(
+                        'Não foi possível confirmar a imagem no lote coletivo; '
+                        'o print original foi preservado.')
 
         etapa = 'conciliar valores no PostgreSQL'
         async with pool.acquire() as conn:
@@ -12432,10 +12503,15 @@ async def limpar_prints_transferencias_v870(limite=40, mensagem_especifica=None)
             # A gravação do banco por si só não prova que o anexo ainda existe.
             try:
                 arquivado = await destino.fetch_message(int(row['mensagem_arquivo']))
-                if not any(a.url == row['comprovante_url'] or
-                           a.filename.startswith('vdr442_repasse_')
-                           for a in arquivado.attachments):
-                    logger.error('❌ PATCH 009: comprovante do lote %s não encontrado no arquivo',
+                # O Discord pode omitir da lista de anexos imagens usadas no embed.
+                # Confirma o MESMO arquivo do lote, sem confiar apenas no banco.
+                from urllib.parse import unquote, urlsplit
+                endereco_salvo = str(row['comprovante_url'] or '')
+                nome_salvo = unquote(urlsplit(endereco_salvo).path).rsplit('/', 1)[-1]
+                if (not nome_salvo.startswith('vdr442_repasse_') or
+                        not nome_salvo.rsplit('.', 1)[-1].lower() in ('png', "jpg", "jpeg", "webp") or
+                        not verificar_comprovante_arquivado_v815(arquivado, nome_salvo)):
+                    logger.error('❌ PATCH 015: comprovante do lote %s não confirmado no card',
                                  row['lote_id'])
                     continue
             except (discord.NotFound, discord.Forbidden):
