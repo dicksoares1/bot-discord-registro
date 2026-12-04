@@ -1,5 +1,5 @@
 #════════════════════════════════════════════════════════════════════════════════
-# ║  BOT VDR V8.21.0 — PATCH 021 COMPLETO E ORGANIZADO                                      ║
+# ║  BOT VDR V8.22.0 — VDR NEXT / REFORMULAÇÃO VISUAL COMPLETA                                      ║
 # ║  Vida Rasa 442 • Sistema de Gerenciamento                                  ║
 # ════════════════════════════════════════════════════════════════════════════════
 # ║  01. Configurações Globais                                                 ║
@@ -97,8 +97,8 @@ bot = commands.Bot(command_prefix="!", intents=discord.Intents.all())
 # ────────────────────────────────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO, handlers=[logging.StreamHandler(sys.stdout)])
 logger = logging.getLogger('VDR_BOT_V8')
-VERSAO_BOT = 'V8.21.0'  # PATCH 021 — cadastro de item ausente e retirada atômica
-PATCH_ATUAL = 'PATCH 021'
+VERSAO_BOT = 'V8.22.0'  # PATCH 022 — VDR NEXT / identidade visual unificada
+PATCH_ATUAL = 'PATCH 022'
 
 # ────────────────────────────────────────────────────────────────────────────────
 # 1.2 — TOKENS E VARIÁVEIS DE AMBIENTE
@@ -2258,6 +2258,88 @@ armas_print_pendente = {}
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: CoresUX
 # ────────────────────────────────────────────────────────────────────────────────
+# ════════════════════════════════════════════════════════════════════════════════
+# ║ PATCH 022 — VDR NEXT: MOTOR VISUAL COMPARTILHADO                              ║
+# ║ Embeds nativos do Discord; sem imagens geradas e sem alterar IDs de botões     ║
+# ════════════════════════════════════════════════════════════════════════════════
+class VDRNext:
+    VERDE = 0x13A87B
+    AZUL = 0x497DDA
+    OURO = 0xD6A43C
+    VERMELHO = 0xC94C50
+    ROXO = 0x8F62D8
+    LARANJA = 0xD98B40
+    CINZA = 0x74818F
+    DIVISOR = '──────────────────────────'
+
+    @staticmethod
+    def cor(nome):
+        nome = str(nome or '').lower()
+        if any(k in nome for k in ('erro', 'recus', 'cancel', 'reset', 'bloque', 'exclu', 'apaga', 'perdid')):
+            return VDRNext.VERMELHO
+        if any(k in nome for k in ('transfer', 'financeir', 'caixa', 'comiss', 'emprést', 'emprest', 'pagament', 'reembols')):
+            return VDRNext.OURO
+        if any(k in nome for k in ('açõe', 'acoes', 'ação', 'acao', 'escalaç', 'escalaç', 'helicrash')):
+            return VDRNext.VERMELHO
+        if any(k in nome for k in ('baú', 'bau', 'estoque', 'logíst', 'logist', 'material')):
+            return VDRNext.AZUL
+        if any(k in nome for k in ('produç', 'produc', 'fabric', 'galp')):
+            return VDRNext.LARANJA
+        if any(k in nome for k in ('meta', 'pólvora', 'polvora', 'avis', 'advert')):
+            return VDRNext.ROXO
+        if any(k in nome for k in ('live', 'twitch', 'kick')):
+            return VDRNext.ROXO
+        return VDRNext.VERDE
+
+
+def vdr_next_embed(*args, **kwargs):
+    """Fábrica de embeds compatível com a API do discord.Embed.
+
+    Mantém todos os campos, cores informadas, imagens, URLs e rodapés existentes.
+    Atribui identidade discreta apenas quando o autor/rodapé não foi definido.
+    """
+    embed = discord.Embed(*args, **kwargs)
+    if embed.colour is None:
+        embed.colour = VDRNext.cor(embed.title)
+    if not embed.title and not embed.description:
+        return embed
+    # Quando um bloco já define seu próprio autor/rodapé, ele permanece soberano.
+    if not embed.author:
+        avatar = bot.user.display_avatar.url if bot.user else None
+        embed.set_author(name='🛡️ VDR 442  •  NEXT', icon_url=avatar)
+    if not embed.footer:
+        embed.set_footer(text='VDR442 NEXT  •  Central de gerenciamento')
+    return embed
+
+
+def vdr_next_painel(embed, sistema, cor=None):
+    """Finalização visual de painéis persistentes. Não modifica campos de dados.
+
+    Não toca em mensagens contendo IDs de recuperação no footer, nem em embeds
+    que dependem de ordem dos campos; apenas define a identidade visual.
+    """
+    if not isinstance(embed, discord.Embed):
+        return embed
+    if cor is None:
+        cor = VDRNext.cor(sistema)
+    embed.colour = cor
+    avatar = bot.user.display_avatar.url if bot.user else None
+    embed.set_author(name=f'🛡️ VDR 442  •  {str(sistema).upper()[:70]}', icon_url=avatar)
+    # Nunca sobrescrever rodapés usados para recuperar identificadores.
+    rodape = (embed.footer.text or '') if embed.footer else ''
+    if not rodape or ('PATCH 009' in rodape and 'V8.9.0' in rodape):
+        embed.set_footer(text=f'VDR442 NEXT  •  {VERSAO_BOT}')
+    return embed
+
+
+def vdr_next_campo(embed, nome, conteudo, inline=False):
+    """Campo legível, sem campos de linha decorativa nem código de cor fictício."""
+    texto = str(conteudo or '—')
+    if len(texto) > 1024:
+        texto = texto[:1010].rstrip() + '\n… (continuação no relatório)'
+    embed.add_field(name=str(nome)[:256], value=texto, inline=inline)
+    return embed
+
 class CoresUX:
     PRIMARIA     = 0x5865F2
     SUCESSO      = 0x2ECC71
@@ -2358,41 +2440,25 @@ def embed_padrao(
     footer: str = None,
     timestamp: bool = True
 ) -> discord.Embed:
-    if emoji:
-        titulo = f"{emoji} {titulo}"
-
-    embed = discord.Embed(
-        title=titulo,
+    """Embed institucional VDR NEXT, com personalização e compatibilidade antiga."""
+    titulo_final = f"{emoji} {titulo}" if emoji else titulo
+    embed = vdr_next_embed(
+        title=titulo_final,
         description=descricao,
-        color=cor or CoresUX.PRIMARIA,
+        color=cor if cor is not None else VDRNext.cor(titulo_final),
         timestamp=agora() if timestamp else None
     )
-
-    if autor:
-        embed.set_author(
-            name=f"🛡 Vida Rasa 442 • {autor}",
-            icon_url=bot.user.display_avatar.url if bot.user else None
-        )
-    elif thumbnail_bot:
-        embed.set_author(
-            name="🛡 Vida Rasa 442",
-            icon_url=bot.user.display_avatar.url if bot.user else None
-        )
-
-    if thumbnail_bot and bot.user:
-        embed.set_thumbnail(url=bot.user.display_avatar.url)
-
+    avatar = bot.user.display_avatar.url if bot.user else None
+    area = f'  •  {autor}' if autor else ''
+    embed.set_author(name=f'🛡️ VDR 442  •  NEXT{area}'[:256], icon_url=avatar)
+    if thumbnail_bot and avatar:
+        embed.set_thumbnail(url=avatar)
     if footer:
-        embed.set_footer(
-            text=f"🛡 Vida Rasa 442 • {footer}",
-            icon_url=bot.user.display_avatar.url if bot.user else None
-        )
+        embed.set_footer(text=f'VDR442 NEXT  •  {footer}', icon_url=avatar)
     elif timestamp:
-        embed.set_footer(
-            text=f"🛡 Vida Rasa 442 • {agora().strftime('%d/%m/%Y às %H:%M')}",
-            icon_url=bot.user.display_avatar.url if bot.user else None
-        )
-
+        embed.set_footer(text=f'VDR442 NEXT  •  {agora().strftime("%d/%m/%Y às %H:%M")}', icon_url=avatar)
+    else:
+        embed.set_footer(text=f'VDR442 NEXT  •  {VERSAO_BOT}', icon_url=avatar)
     return embed
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -2749,7 +2815,7 @@ class RegistroIndicacaoModal(discord.ui.Modal, title="📝 Registro de Indicaç�
 
         canal_hist = interaction.guild.get_channel(CANAL_HISTORICO_INDICACAO_ID)
         if canal_hist:
-            embed = discord.Embed(
+            embed = vdr_next_embed(
                 title="",
                 description=(
                     f"# 🆕 NOVO REGISTRO DE INDICAÇÃO\n"
@@ -2972,7 +3038,7 @@ class RegistroModal(discord.ui.Modal, title="📋 Registro de Entrada"):
         # Envia para a gerência aprovar
         canal_aprovacao = guild.get_channel(CANAL_LOG_REGISTRO_ID)
         if canal_aprovacao:
-            embed = discord.Embed(
+            embed = vdr_next_embed(
                 title="⏳ NOVO REGISTRO PENDENTE",
                 description=f"O usuário {membro.mention} solicitou entrada na facção.",
                 color=0xF1C40F, timestamp=agora()
@@ -3039,7 +3105,7 @@ async def enviar_painel_orientacao():
     canal = bot.get_channel(CANAL_ORIENTACAO_ID)
     if not canal: return
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="",
         description=(
             "# 🛡️ BEM-VINDO À VIDA RASA\n"
@@ -3074,7 +3140,7 @@ async def enviar_painel_registro_indicacao():
     canal = bot.get_channel(CANAL_REGISTRO_INDICACAO_ID)
     if not canal: return
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="",
         description=(
             "# 📝 REGISTRO DE INDICAÇÃO\n"
@@ -3123,7 +3189,7 @@ async def enviar_painel_registro():
         logger.error("❌ Canal registro não encontrado")
         return
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="",
         description=(
             "# 🛡️ REGISTRO VDR 442\n"
@@ -3210,7 +3276,7 @@ async def criar_embed_aviso_supremo(
 
     cor_final = cor_hex if cor_hex is not None else info["cor"]
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="",
         description=(
             f"# {info['emoji']} {titulo.upper()}\n"
@@ -3580,7 +3646,7 @@ class DoacaoModal(discord.ui.Modal, title="💸 Fazer Doação via PIX"):
                 qr_file = None
 
             # ─── EMBED DO DM ───
-            embed_dm = discord.Embed(
+            embed_dm = vdr_next_embed(
                 title="💸 ── DOAÇÃO VDR 442 ── 💸",
                 description=f"**Muito obrigado por ajudar a facção, {interaction.user.name}!**\n\nSua doação será usada para melhorar a estrutura e as ações da VDR.",
                 color=0x2ECC71,
@@ -3618,7 +3684,7 @@ class DoacaoModal(discord.ui.Modal, title="💸 Fazer Doação via PIX"):
             # Avisa a gerência
             canal_log = interaction.guild.get_channel(CANAL_DOACOES_ID)
             if canal_log:
-                embed_log = discord.Embed(
+                embed_log = vdr_next_embed(
                     title="🔔 NOVA INTENÇÃO DE DOAÇÃO",
                     description=f"O membro **{interaction.user.mention}** solicitou um PIX para doação.",
                     color=0xF1C40F,
@@ -3660,7 +3726,7 @@ async def enviar_painel_doacoes():
     canal = bot.get_channel(CANAL_DOACOES_ID)
     if not canal: return
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="💸 ── CENTRAL DE DOAÇÕES ── 💸",
         description="**Ajude a Vida Rasa a crescer!**\n*Toda doação será revertida para melhorias na facção, compra de equipamentos e premiações.*",
         color=0x2ECC71,
@@ -3695,7 +3761,7 @@ async def enviar_painel_relatorio_financeiro():
         return
 
     # ─── NOVO VISUAL FOGO E SANGUE ───
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="",
         description=(
             "# 📊 RELATÓRIO FINANCEIRO\n"
@@ -4227,7 +4293,7 @@ class RegistrarCompraModal(discord.ui.Modal, title='💸 Registrar Lançamento')
 
         estoque_info = f'📦 Estoque: +{fmt_num(total)} {tipo_insumo}\n' if tipo_insumo and total else ''
         if is_dono:
-            embed = discord.Embed(title='💸 NOVO LANÇAMENTO',
+            embed = vdr_next_embed(title='💸 NOVO LANÇAMENTO',
                 description=(f'🏷️ **Tipo:** {tipo}\n📦 **Descrição:** {descricao}\n'
                              f'🔢 **Quantidade:** {fmt_num(total)}\n{estoque_info}'
                              f'💰 **Valor:** {formatar_dinheiro(valor)}\n'
@@ -4246,7 +4312,7 @@ class RegistrarCompraModal(discord.ui.Modal, title='💸 Registrar Lançamento')
             except Exception:
                 logger.exception('⚠️ Não foi possível atualizar os painéis financeiros')
         else:
-            embed = discord.Embed(
+            embed = vdr_next_embed(
                 title='💸 SOLICITAÇÃO DE REEMBOLSO',
                 description=(f'👤 **Membro:** {interaction.user.mention}\n'
                              f'📦 **Item:** `{descricao}`\n'
@@ -4498,7 +4564,7 @@ async def enviar_painel_registrar_compra():
         return
 
     # ─── NOVO VISUAL FOGO E SANGUE UNIFICADO ───
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="",
         description=(
             "# 💸 LANÇAMENTOS FINANCEIROS\n"
@@ -4675,7 +4741,7 @@ class AusenciaModal(discord.ui.Modal, title="📝 Solicitar Ausência"):
         if dias_ausencia >= 15:
             canal_gerencia = interaction.guild.get_channel(CANAL_GERENCIA_ID)
             if canal_gerencia:
-                embed_alerta = discord.Embed(
+                embed_alerta = vdr_next_embed(
                     title="⚠️ AUSÊNCIA PROLONGADA",
                     description=f"{interaction.user.mention} solicitou ausência de **{dias_ausencia} dias**!",
                     color=0xe74c3c
@@ -4692,7 +4758,7 @@ class AusenciaModal(discord.ui.Modal, title="📝 Solicitar Ausência"):
             await interaction.user.add_roles(cargo)
         canal_registro = interaction.guild.get_channel(CANAL_REGISTRO_AUSENCIA_ID)
         if canal_registro:
-            embed_ausencia = discord.Embed(
+            embed_ausencia = vdr_next_embed(
                 title="📋 ── AUSÊNCIA REGISTRADA ── 📋",
                 description=f"👤 {interaction.user.mention} está ausente!",
                 color=0xe67e22,
@@ -4748,7 +4814,7 @@ class RemoverAusenciaSelect(discord.ui.Select):
             dias_antecipados = (data_fim - agora()).days + 1
             if dias_antecipados < 0:
                 dias_antecipados = 0
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="🔄 ── RETORNO REGISTRADO ── 🔄",
             description=f"👤 {member.mention if member else f'<@{user_id}>'} retornou!",
             color=0x2ecc71,
@@ -4832,7 +4898,7 @@ async def enviar_painel_ausencia():
     canal = bot.get_channel(CANAL_BOTAO_AUSENCIA_ID)
     if not canal: return
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="",
         description=(
             "# 📋 CONTROLE DE AUSÊNCIA\n"
@@ -4947,7 +5013,7 @@ class LavagemModal(discord.ui.Modal, title="🧼 Iniciar Lavagem"):
             return
         taxa = 20
         valor_retorno = int(valor_sujo * 0.8)
-        embed_confirmacao = discord.Embed(
+        embed_confirmacao = vdr_next_embed(
             title="🧼 ── LAVAGEM INICIADA ── 🧼",
             description="💰 Sistema Financeiro • VDR 442",
             color=0xf1c40f,
@@ -5114,7 +5180,7 @@ class LavagemView(discord.ui.View):
             except:
                 pass
         await limpar_lavagens_db()
-        embed = discord.Embed(title="🧹 ── SALA LIMPA ── 🧹", description=f"✅ **{deletadas} mensagens deletadas!**", color=0x2ecc71, timestamp=agora())
+        embed = vdr_next_embed(title="🧹 ── SALA LIMPA ── 🧹", description=f"✅ **{deletadas} mensagens deletadas!**", color=0x2ecc71, timestamp=agora())
         embed.set_footer(text=f"🛡 Vida Rasa 442 • Limpeza realizada por {interaction.user.display_name}", icon_url=bot.user.display_avatar.url if bot.user else None)
         await interaction.followup.send(embed=embed, ephemeral=True)
 
@@ -5138,7 +5204,7 @@ class LavagemView(discord.ui.View):
         total_sujo = sum(item["valor"] for item in dados)
         total_repassado = sum(item["liquido"] for item in dados)
         total_lavagens = len(dados)
-        embed_resumo = discord.Embed(
+        embed_resumo = vdr_next_embed(
             title="🧼 ── RELATÓRIO DE LAVAGEM ── 🧼",
             description="💰 Sistema Financeiro • VDR 442",
             color=0x1abc9c,
@@ -5225,7 +5291,7 @@ class LavagemView(discord.ui.View):
             try:
                 user = await bot.fetch_user(int(uid))
                 if user:
-                    embed = discord.Embed(
+                    embed = vdr_next_embed(
                         title="🧼 ── DINHEIRO LAVADO ── 🧼",
                         description=f"💰 Sistema Financeiro • VDR 442",
                         color=0x2ecc71,
@@ -5272,7 +5338,7 @@ async def enviar_painel_lavagem():
     total_sujo = sum(item["valor"] for item in dados) if dados else 0
     taxa_atual = await buscar_taxa_lavagem_db()
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="",
         description=(
             "# 🧼 CENTRAL DE LAVAGEM\n"
@@ -5355,7 +5421,7 @@ async def on_message_lavagem(message: discord.Message):
             except Exception as e:
                 logger.error(f"⚠️ Erro ao somar lavagem no caixa: {e}")
 
-            embed = discord.Embed(title="🧼 Nova Lavagem", color=0x1abc9c, timestamp=agora())
+            embed = vdr_next_embed(title="🧼 Nova Lavagem", color=0x1abc9c, timestamp=agora())
             embed.add_field(name="👤 Membro", value=message.author.mention, inline=False)
             embed.add_field(name="💰 Valor sujo", value=formatar_dinheiro(valor_sujo), inline=True)
             embed.add_field(name="💵 Valor a repassar (80%)", value=formatar_dinheiro(valor_retorno), inline=True)
@@ -5920,7 +5986,7 @@ async def divulgar_live(user_id, link, titulo, jogo, thumbnail, plataforma=None)
         icone = icones.get(plataforma, "🔴")
         cor = cores.get(plataforma, 0x808080)
         thumb = thumbnails.get(plataforma)
-        embed = discord.Embed(title=f"{icone} LIVE AO VIVO!", color=cor, timestamp=agora())
+        embed = vdr_next_embed(title=f"{icone} LIVE AO VIVO!", color=cor, timestamp=agora())
         descricao = f"👤 **Streamer:** {user.mention}\n📺 **Plataforma:** {plataforma_nome}\n"
         if jogo and jogo != "TikTok" and jogo != "None" and jogo.strip():
             descricao += f"🎮 **Jogo:** {jogo}\n"
@@ -5976,7 +6042,7 @@ class CadastrarLiveModal(discord.ui.Modal, title="🎥 Cadastrar Live"):
                 )
                 return
         await salvar_live_db(interaction.user.id, novo_link)
-        embed = discord.Embed(title="✅ Live cadastrada!", description=f"{interaction.user.mention}\n📺 **{plataforma.upper()}** - {novo_link}", color=0x2ecc71)
+        embed = vdr_next_embed(title="✅ Live cadastrada!", description=f"{interaction.user.mention}\n📺 **{plataforma.upper()}** - {novo_link}", color=0x2ecc71)
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -6083,7 +6149,7 @@ class GerenciarLiveView(discord.ui.View):
         icones = {"KICK": "🟢", "TIKTOK": "📱", "YOUTUBE": "▶️", "TWITCH": "🟣"}
         color = cores.get(plataforma, 0x2ecc71)
         icone = icones.get(plataforma, "🔴")
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title=f"{icone} LIVE AO VIVO!",
             description=(
                 f"👤 **Streamer:** {interaction.user.mention}\n"
@@ -6463,7 +6529,7 @@ class CadastrarLiveParaMembroModal(
         # ────────────────────────────────────────────────────────────────────────
         # CONFIRMAÇÃO DO CADASTRO
         # ────────────────────────────────────────────────────────────────────────
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="✅ Live cadastrada para outro membro",
             description=(
                 f"👤 **Streamer:** {membro.mention}\n"
@@ -6646,7 +6712,7 @@ class PainelLivesUnicoView(discord.ui.View):
             interaction.user.display_name
         )
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="🎥 GERENCIAR MINHA LIVE",
             description=(
                 "**📌 Como funciona:**\n\n"
@@ -6722,7 +6788,7 @@ async def enviar_painel_lives():
     canal = bot.get_channel(CANAL_CADASTRO_LIVE_ID)
     if not canal:
         return
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title='',
         description=(
             '# 🎥 CENTRAL DE LIVES\n'
@@ -7521,57 +7587,57 @@ def is_arma(item_nome):
 # FUNÇÃO: criar_embed_bau_unificado
 # ────────────────────────────────────────────────────────────────────────────────
 async def criar_embed_bau_unificado():
+    """Inventário VDR NEXT: categorias legíveis, registros reais e nomes íntegros."""
     estoque = await carregar_bau_estoque()
-
-    embed = discord.Embed(
-        title="",
+    gerais = [(str(item), int(qtd or 0)) for item, qtd in estoque.items()
+              if (qtd or 0) > 0 and not is_arma(str(item))]
+    armas = [(str(item), int(qtd or 0)) for item, qtd in estoque.items()
+             if (qtd or 0) > 0 and is_arma(str(item))]
+    embed = vdr_next_embed(
+        title='📦  CONTROLE DE BAÚ  •  VDR NEXT',
         description=(
-            "# 📦 CONTROLE DE BAÚ\n"
-            "**▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬**\n\n"
-            "> 🛡️ **SISTEMA:** `ESTOQUE UNIFICADO`\n"
-            "> 📌 **STATUS:** `🟢 OPERACIONAL`\n"
-            "> 👤 **ACESSO:** `TODOS OS MEMBROS`\n\n"
-            "**▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬**\n\n"
-        ),
-        color=0x7F8C8D, # Cinza chumbo
-        timestamp=agora()
+            '🟢 **ESTOQUE OPERACIONAL**  ·  Acesso aos membros\n'
+            'Entradas, saídas e reconhecimento inteligente de itens.\n\n'
+            f'**📊 RESUMO**\n'
+            f'• Tipos de itens disponíveis: **{len(gerais) + len(armas)}**\n'
+            f'• Unidades registradas: **{sum(q for _, q in gerais + armas):,}**\n'
+            f'{VDRNext.DIVISOR}'),
+        color=VDRNext.AZUL, timestamp=agora()
     )
-    embed.set_author(name="🕴️ VDR 442 • LOGÍSTICA", icon_url=bot.user.display_avatar.url if bot.user else None)
-    embed.set_thumbnail(url=bot.user.display_avatar.url if bot.user else None)
-
-    if estoque:
-        texto_estoque = ""
-        for item, qtd in estoque.items():
-            if qtd > 0 and not is_arma(item):
-                texto_estoque += f"• {item.upper()}: {qtd} un\n"
-
-        if texto_estoque:
-            embed.description += f"### 📋 ITENS GERAIS\n```yaml\n{texto_estoque.strip()}\n```\n\n"
+    def listar_categoria(titulo, itens):
+        if not itens:
+            return f'**{titulo}**\n*Nenhum item disponível.*'
+        return '**' + titulo + '**\n' + '\n'.join(
+            f'`{qtd:>5}`  {nome}' for nome, qtd in sorted(itens, key=lambda e:e[0].casefold()))
+    secao_gerais = listar_categoria('📋 ITENS GERAIS', gerais)
+    secao_armas = listar_categoria('🔫 ARSENAL', armas)
+    # Embeds possuem limite estrito; nunca apagar do banco os itens que não couberem.
+    espaco = 4096 - len(embed.description or '') - 300
+    for secao in (secao_gerais, secao_armas):
+        if len(secao) + 3 <= max(0, espaco):
+            embed.description += '\n\n' + secao
+            espaco -= len(secao) + 3
         else:
-            embed.description += f"### 📋 ITENS GERAIS\n```yaml\n📭 Baú vazio (itens)\n```\n\n"
-    else:
-        embed.description += f"### 📋 ITENS GERAIS\n```yaml\n📭 Baú vazio\n```\n\n"
-
-    embed.description += "**▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬**\n\n"
-
-    if estoque:
-        texto_armas = ""
-        for item, qtd in estoque.items():
-            if qtd > 0 and is_arma(item):
-                texto_armas += f"• {item.upper()}: {qtd} un\n"
-
-        if texto_armas:
-            embed.description += f"### 🔫 ARSENAL\n```diff\n{texto_armas.strip()}\n```\n\n"
-        else:
-            embed.description += f"### 🔫 ARSENAL\n```yaml\n📭 Nenhuma arma no estoque\n```\n\n"
-    else:
-        embed.description += f"### 🔫 ARSENAL\n```yaml\n📭 Nenhuma arma no estoque\n```\n\n"
-
-    embed.description += "**▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬**\n\n"
-    embed.description += "> 📖 **COMO USAR**\n> **📥 Entrada:** Guardar itens no baú.\n> **📤 Saída:** Retirar itens do baú.\n> \n> *Use o formato: `Quantidade Nome` (ex: `100 placas`)*\n> *🤖 O bot corrige erros de digitação automaticamente!*\n"
-
-    embed.set_footer(text=f"🛡️ VDR 442 • Atualizado em {agora().strftime('%d/%m/%Y às %H:%M')}", icon_url=bot.user.display_avatar.url if bot.user else None)
-    return embed
+            linhas = secao.splitlines()
+            exibidas = [linhas[0]]
+            n = 0
+            for linha in linhas[1:]:
+                if len('\n'.join(exibidas)) + len(linha) + 110 > max(0,espaco):
+                    break
+                exibidas.append(linha)
+                n += 1
+            restante = max(0, len(linhas) - 1 - n)
+            embed.description += '\n\n' + '\n'.join(exibidas)
+            if restante and len(embed.description) + 85 < 4096:
+                embed.description += f'\n*… mais {restante} itens no estoque (sem alteração nos saldos).*'
+            espaco = 0
+    complemento = ('\n\n' + VDRNext.DIVISOR +
+                   '\n**🤖 ENTRADA E RETIRADA**\n'
+                   'Informe `quantidade + nome` (ex.: `1 kit epico`). '
+                   'O sistema reconhece nomes incompletos e novos itens.')
+    if len(embed.description) + len(complemento) <= 4096:
+        embed.description += complemento
+    return vdr_next_painel(embed,'LOGÍSTICA • BAÚ',VDRNext.AZUL)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: BauUnificadoModal
@@ -7778,7 +7844,7 @@ class ConfirmarZerarBauView(discord.ui.View):
             # Atualiza o painel do baú
             await enviar_painel_bau()
 
-            embed = discord.Embed(
+            embed = vdr_next_embed(
                 title="🗑️ BAÚ ZERADO COM SUCESSO!",
                 description=f"O baú foi **completamente esvaziado**.\n\n📦 **{total_antes} itens** foram apagados do banco de dados.",
                 color=0x2ECC71,
@@ -7852,7 +7918,7 @@ class BauUnificadoView(discord.ui.View):
             )
             return
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="⚠️ ATENÇÃO: ZERAR O BAÚ",
             description=(
                 "Você tem certeza que deseja **APAGAR TODOS OS ITENS** do baú?\n\n"
@@ -7869,6 +7935,7 @@ class BauUnificadoView(discord.ui.View):
 # FUNÇÃO: enviar_ou_atualizar_painel_bau
 # ────────────────────────────────────────────────────────────────────────────────
 async def enviar_ou_atualizar_painel_bau(nome, canal_id, embed, view):
+    embed = vdr_next_painel(embed, nome, VDRNext.AZUL)
     canal = bot.get_channel(canal_id)
     if not canal:
         logger.error(f"❌ Canal não encontrado para painel: {nome}")
@@ -8934,7 +9001,7 @@ class SelecionarAcaoView(discord.ui.View):
             emoji = "🖥️"
             cor = 0x3498db
 
-        embed = discord.Embed(title=f"{emoji} ESCALAÇÃO - {acao_tipo}", color=cor, timestamp=agora())
+        embed = vdr_next_embed(title=f"{emoji} ESCALAÇÃO - {acao_tipo}", color=cor, timestamp=agora())
         embed.add_field(name="📌 REGRAS DA AÇÃO", value="\n".join(regras), inline=False)
         if is_bahamas:
             embed.add_field(name="🏝️ REGRAS GERAIS - BAHAMAS", value="""━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -9152,7 +9219,7 @@ class AcaoView(discord.ui.View):
                 participantes = await conn.fetch("SELECT user_id FROM participantes_acoes WHERE acao_id=$1", self.acao_id)
                 lista_participantes = "\n".join([f"<@{p['user_id']}>" for p in participantes]) if participantes else "Ninguém"
 
-                embed_relatorio = discord.Embed(
+                embed_relatorio = vdr_next_embed(
                     title="🚁 RELATÓRIO DE HELICRASH",
                     description=f"**{acao['tipo']}**\n\n✅ Evento registrado com sucesso!",
                     color=0xe67e22
@@ -9198,7 +9265,7 @@ class AcaoView(discord.ui.View):
 
             participantes_texto = "\n".join(lista_final)
 
-            embed_relatorio = discord.Embed(
+            embed_relatorio = vdr_next_embed(
                 title="🚨 ── RELATÓRIO DE AÇÃO ── 🚨",
                 description=f"⚔️ **{acao['tipo']}**",
                 color=Cores.ACAO,
@@ -9346,7 +9413,7 @@ class AdicionarParticipantesManualModal(discord.ui.Modal, title="📝 ADICIONAR 
 
                 lista_participantes = "\n".join(lista_final)
 
-                embed_relatorio = discord.Embed(
+                embed_relatorio = vdr_next_embed(
                     title="🚨 ── RELATÓRIO DE AÇÃO ── 🚨",
                     description=f"⚔️ **{self.acao['tipo']}**",
                     color=Cores.ACAO,
@@ -9845,7 +9912,7 @@ class ResultadoGanhouModal(discord.ui.Modal, title="🎉 Resultado - GANHOU"):
 
         participantes_texto = "\n".join(lista_participantes)
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="",
             description=(
                 f"# 🏆 RESULTADO DA AÇÃO\n"
@@ -9973,7 +10040,7 @@ class ResultadoPerdeuModal(discord.ui.Modal, title="💀 Resultado - PERDEU"):
 
         participantes_texto = "\n".join(lista_participantes)
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="",
             description=(
                 f"# 💀 RESULTADO DA AÇÃO\n"
@@ -10074,7 +10141,7 @@ class PainelAcoesView(discord.ui.View):
             return
 
         view = ConfirmarResetAcoesView()
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="⚠️ RESETAR AÇÕES",
             description="**ATENÇÃO!** Esta ação irá **APAGAR TODAS AS AÇÕES** da semana atual.\n\n"
                         "📌 **O que será resetado:**\n"
@@ -10149,7 +10216,7 @@ class ConfirmarResetAcoesView(discord.ui.View):
             except Exception as e:
                 logger.error(f"❌ Erro ao auditar reset de ações: {e}")
 
-            embed = discord.Embed(
+            embed = vdr_next_embed(
                 title="♻️ AÇÕES RESETADAS COM SUCESSO!",
                 description="✅ **Todas as ações foram removidas do sistema.**\n\n"
                             "📌 **O que foi resetado:**\n"
@@ -10298,21 +10365,27 @@ async def enviar_painel_acoes(guild):
     helicrash = CATEGORIAS_ACOES['Helicrash']
     qtd_heli = sum(feitas.get(a,0) for a in helicrash['acoes'])
 
-    embed = discord.Embed(
-        title="⚔️ CENTRAL DE AÇÕES",
-        description="🛡️ **SISTEMA:** `ESCALAÇÕES`\n📌 **STATUS:** 🟢 OPERACIONAL\n"
-                    "👤 **ACESSO:** TODOS OS MEMBROS\n"
-                    "⏱️ **COOLDOWN:** 60 minutos por ação, exceto Helicrash (mantido)\n\n"
-                    "**🏙️ AÇÕES DO COMPLEXO**\n" + "\n".join(complexo) + "\n\n"
-                    "**🏝️ AÇÕES DE BAHAMAS**\n" + "\n".join(bahamas) + "\n\n"
-                    f"**🚁 HELICRASH**\n{qtd_heli} eventos registrados\n\n"
-                    f"**📊 PROGRESSO SEMANAL**\n{total_feitas}/{total_meta} ações realizadas\n"
-                    f"`{barra}` {percent}%",
-        color=0xC0392B, timestamp=agora()
+    embed = vdr_next_embed(
+        title='⚔️  CENTRAL DE AÇÕES  •  VDR NEXT',
+        description=(
+            '🟢 **CENTRAL TÁTICA ATIVA**  ·  Todos os membros\n'
+            '⏱️ **Cooldown:** 60 minutos por ação (Helicrash mantém sua regra).\n'
+            f'{VDRNext.DIVISOR}\n\n'
+            '**🏙️  COMPLEXO**\n' + '\n'.join(complexo) + '\n\n'
+            '**🏝️  BAHAMAS**\n' + '\n'.join(bahamas) + '\n\n'
+            f'**🚁  HELICRASH**\n{qtd_heli} eventos registrados\n\n'
+            f'{VDRNext.DIVISOR}\n'
+            f'**📊 PROGRESSO SEMANAL**\n{total_feitas}/{total_meta} ações realizadas\n'
+            f'`{barra}` **{percent}%**'
+        ),
+        color=VDRNext.VERMELHO, timestamp=agora()
     )
-    embed.set_author(name="🕴️ VDR 442 • AÇÕES", icon_url=bot.user.display_avatar.url if bot.user else None)
-    embed.set_thumbnail(url=bot.user.display_avatar.url if bot.user else None)
-    embed.set_footer(text=f"🛡️ VDR 442 • Atualizado em {agora().strftime('%d/%m/%Y às %H:%M')}", icon_url=bot.user.display_avatar.url if bot.user else None)
+    # Discord limita a descrição do embed a 4096 caracteres.
+    # Registrar limites de overflow sem alterar o banco nem as ações.
+    if len(embed.description or '') > 4096:
+        logger.warning('⚠️ Painel de ações excedeu a descrição permitida: %s caracteres',len(embed.description))
+        embed.description = embed.description[:4020].rsplit('\n',1)[0] + '\n… lista extensa; ações preservadas no sistema.'
+    vdr_next_painel(embed, 'OPERAÇÕES • AÇÕES', VDRNext.VERMELHO)
     await enviar_ou_atualizar_painel("painel_acoes", CANAL_ESCALACOES_ID, embed, PainelAcoesView())
 
 # ════════════════════════════════════════════════════════════════════════════════
@@ -10750,7 +10823,7 @@ async def enviar_embed_pedido_finalizado(
         # ────────────────────────────────────────────────────────────────────────
         # EMBED DA VENDA
         # ────────────────────────────────────────────────────────────────────────
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title=(
                 f"{'❌ • PEDIDO CANCELADO' if cancelada else '✅ • VENDA FINALIZADA'}"
                 f" - Pedido #{pedido_numero:04d}"
@@ -11473,7 +11546,7 @@ async def publicar_logs_entregas_pendentes_v820(limite=30):
                             itens.append(f"PT: {fmt_num(pendente['pt_pacotes'])} pacotes")
                         if pendente['sub_pacotes']:
                             itens.append(f"SUB: {fmt_num(pendente['sub_pacotes'])} pacotes")
-                        embed = discord.Embed(
+                        embed = vdr_next_embed(
                             title='📦 — SAÍDA DO BAÚ — 📦',
                             description=(
                                 f"👤 **RETIRADO POR:** {discord.utils.escape_markdown(nome)}\n"
@@ -11758,7 +11831,7 @@ async def criar_embed_entrega(interaction, pedido_numero, entrega_atual, total_e
     else:
         descricao_entrega = f"📦 **Entrega {indice_logico} de {total_entregas}**"
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title=titulo_embed,
         description=descricao_entrega,
         color=cor,
@@ -12499,24 +12572,36 @@ class CentralTransferenciasViewV840(discord.ui.View):
 # FUNÇÃO: enviar_painel_transferencias_v840
 # ───────────────────────────────────────────────────────────────────────────────
 async def enviar_painel_transferencias_v840():
+    """Central financeira NEXT sem expor saldos individuais publicamente."""
     canal = bot.get_channel(CANAL_TRANSFERENCIAS_ID)
     if canal is None:
-        logger.error('❌ PATCH 004: canal de transferências não encontrado: %s', CANAL_TRANSFERENCIAS_ID)
+        logger.error('❌ Canal de transferências não encontrado: %s', CANAL_TRANSFERENCIAS_ID)
         return False
-    embed = discord.Embed(
-        title='🏦 CENTRAL DE TRANSFERÊNCIAS — VIDA RASA 442',
+    embed = vdr_next_embed(
+        title='🏦  CENTRAL DE TRANSFERÊNCIAS  •  VDR NEXT',
         description=(
-            '**Reúna os pagamentos recebidos e envie apenas um comprovante.**\n\n'
-            '1️⃣ Clique em **Meu saldo pendente**.\n'
-            '2️⃣ Clique em **Registrar transferência** e marque os pedidos/parcelas.\n'
-            '3️⃣ Informe quanto transferiu (pode ser parcial).\n'
-            '4️⃣ Envie a **imagem do comprovante neste canal**, após a solicitação do bot.\n'
-            '5️⃣ Uma venda: imagem no card final; várias: um card coletivo.\n\n'
-            '👑 Recebimentos confirmados diretamente pelo **cargo 01** ficam dispensados.\n'
-            '⚠️ Use **Cancelar envio de print** se preparar uma transferência errada.\n'
-            '🔒 Transferência **não credita o caixa outra vez**.'),
-        color=0x2ECC71, timestamp=agora())
-    embed.set_footer(text='VDR442 • PATCH 009 / V8.9.0')
+            '🟢 **SISTEMA DE REPASSES ATIVO**\n'
+            'Reúna valores recebidos de um ou vários pedidos em uma transferência.\n\n'
+            f'{VDRNext.DIVISOR}\n'
+            '**💳 SEU SALDO**\n'
+            'Use **Meu saldo pendente** para visualizar seus valores individualmente.\n\n'
+            '**📤 COMO TRANSFERIR**\n'
+            '**01**  Consulte o saldo disponível.\n'
+            '**02**  Selecione os pedidos ou parcelas.\n'
+            '**03**  Informe o valor repassado, inclusive parcial.\n'
+            '**04**  Envie uma imagem no canal após a solicitação do bot.\n'
+            '**05**  Acompanhe a confirmação no card finalizado.\n\n'
+            f'{VDRNext.DIVISOR}\n'
+            '**📸 ARQUIVAMENTO INTELIGENTE**\n'
+            '• **Uma venda:** imagem no card finalizado.\n'
+            '• **Várias vendas:** um card coletivo por transferência.\n'
+            '• **Repasse parcial:** o restante continua pendente.\n\n'
+            '👑 Recebimentos feitos pelo cargo 01 mantêm a dispensa.\n'
+            '🔒 Registrar transferência **não credita o caixa novamente**.'
+        ),
+        color=VDRNext.OURO, timestamp=agora()
+    )
+    vdr_next_painel(embed,'FINANCEIRO • TRANSFERÊNCIAS',VDRNext.OURO)
     try:
         await enviar_ou_atualizar_painel('central_transferencias_v840', CANAL_TRANSFERENCIAS_ID,
                                         embed, CentralTransferenciasViewV840())
@@ -12949,7 +13034,7 @@ async def processar_print_transferencia_v840(message: discord.Message):
                 resumo = '\n'.join(
                     f'• **Pedido #{n} / parcela {p}** — {org}: {formatar_valor_repasses_v840(v)}'
                     for n, p, org, v in detalhes)
-                embed = discord.Embed(
+                embed = vdr_next_embed(
                     title='🏦 TRANSFERÊNCIA DE VÁRIAS VENDAS',
                     description=(f'👤 **Transferido por:** {message.author.mention}\n'
                                  f'💰 **Valor transferido:** {formatar_valor_repasses_v840(pedido["valor"])}\n'
@@ -13898,7 +13983,7 @@ class StatusView(discord.ui.View):
                      f"⚠️ {resultado.get('motivo', 'Falha de sincronização')}"), ephemeral=True)
                 return False
             if custom_id == 'transformar_doacao':
-                embed = discord.Embed(
+                embed = vdr_next_embed(
                     title='⚠️ CONFIRMAR DOAÇÃO',
                     description=f"Transformar o **Pedido #{pedido:04d}** em DOAÇÃO?",
                     color=0xE74C3C)
@@ -14630,7 +14715,7 @@ class EditarVendaModal(discord.ui.Modal, title="✏️ Editar Venda"):
         except Exception as e:
             logger.error(f"❌ Erro ao auditar edição de venda: {e}")
 
-        embed_confirmacao = discord.Embed(title="✅ VENDA EDITADA!", description=f"📦 **Pedido #{pedido_numero:04d}**", color=0x2ecc71)
+        embed_confirmacao = vdr_next_embed(title="✅ VENDA EDITADA!", description=f"📦 **Pedido #{pedido_numero:04d}**", color=0x2ecc71)
         embed_confirmacao.add_field(name="🔫 PT", value=f"{fmt_num(nova_pt)} munições ({pacotes_pt} pacotes)", inline=True)
         embed_confirmacao.add_field(name="🔫 SUB", value=f"{fmt_num(nova_sub)} munições ({pacotes_sub} pacotes)", inline=True)
         embed_confirmacao.add_field(name="💰 Total", value=valor_formatado, inline=True)
@@ -14691,7 +14776,7 @@ class RelatorioVendasPeriodoModal(discord.ui.Modal, title="📅 RELATÓRIO DE VE
                 WHERE TO_DATE(data, 'DD/MM/YYYY') BETWEEN $1::date AND $2::date GROUP BY user_id ORDER BY total DESC""", ini, fim)
             total_geral = await conn.fetchval("SELECT COALESCE(SUM(valor), 0) FROM vendas WHERE TO_DATE(data, 'DD/MM/YYYY') BETWEEN $1::date AND $2::date", ini, fim)
         if not rows: return await interaction.followup.send("📭 Nenhuma venda no período.", ephemeral=True)
-        embed = discord.Embed(title="📊 RELATÓRIO DE VENDAS", description=f"📅 **Período:** {self.data_inicio.value} a {self.data_fim.value}", color=0x1ABC9C, timestamp=agora())
+        embed = vdr_next_embed(title="📊 RELATÓRIO DE VENDAS", description=f"📅 **Período:** {self.data_inicio.value} a {self.data_fim.value}", color=0x1ABC9C, timestamp=agora())
         texto = ""
         for i, row in enumerate(rows, 1):
             user = await pegar_usuario(int(row["user_id"]))
@@ -14739,7 +14824,7 @@ class RelatorioEntregasDataModal(discord.ui.Modal, title="📅 Entregas Pendente
         if not res:
             return await interaction.followup.send(f"📭 Nenhuma entrega pendente para o dia {self.data.value}.", ephemeral=True)
 
-        embed = discord.Embed(title="📅 ── ENTREGAS PENDENTES ── 📅", description=f"📅 **Data:** **{self.data.value}**", color=0x1ABC9C, timestamp=agora())
+        embed = vdr_next_embed(title="📅 ── ENTREGAS PENDENTES ── 📅", description=f"📅 **Data:** **{self.data.value}**", color=0x1ABC9C, timestamp=agora())
         for r in res:
             pacotes_pt, pacotes_sub = r['pt'] // 50, r['sub'] // 50
             texto = ""
@@ -14821,7 +14906,7 @@ class CalculadoraView(discord.ui.View):
         pendentes_entrega = [r for r in res if not r['entregue']]
         pendentes_pagamento = [r for r in res if r['entregue'] and not r['pago']]
 
-        embed = discord.Embed(title="📋 ── RELATÓRIO DE PENDÊNCIAS ── 📋", color=0x1ABC9C, timestamp=agora())
+        embed = vdr_next_embed(title="📋 ── RELATÓRIO DE PENDÊNCIAS ── 📋", color=0x1ABC9C, timestamp=agora())
 
         # Bloco 1: Pendentes de Entrega
         if pendentes_entrega:
@@ -14904,7 +14989,7 @@ class CalculadoraView(discord.ui.View):
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_01_ID, CARGO_02_ID] for r in interaction.user.roles)
         if not is_admin and not is_gerente:
             await interaction.response.send_message("❌ Sem permissão!", ephemeral=True); return
-        embed = discord.Embed(title="⚠️ RESETAR COMISSÕES", description="Tem certeza? Isso vai marcar todas as vendas como pagas (não mexe no caixa).", color=0xe74c3c)
+        embed = vdr_next_embed(title="⚠️ RESETAR COMISSÕES", description="Tem certeza? Isso vai marcar todas as vendas como pagas (não mexe no caixa).", color=0xe74c3c)
         await interaction.response.send_message(embed=embed, view=ConfirmarResetComissoesView(), ephemeral=True)
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: RelatorioVendasPeriodoModal
@@ -14952,7 +15037,7 @@ class RelatorioVendasPeriodoModal(discord.ui.Modal, title="📅 RELATÓRIO DE VE
         if not rows:
             await interaction.followup.send(f"📭 Nenhuma venda no período **{data_inicio_str}** a **{data_fim_str}**", ephemeral=True)
             return
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="📊 RELATÓRIO DE VENDAS (PERÍODO)",
             description=f"📅 **Período:** {data_inicio_str} a {data_fim_str}",
             color=Cores.VENDA,
@@ -15025,7 +15110,7 @@ class RelatorioVendasModal(discord.ui.Modal, title="📅 RELATÓRIO DE VENDAS"):
             await interaction.followup.send(f"📭 Nenhuma venda no período **{data_inicio_str}** a **{data_fim_str}**", ephemeral=True)
             return
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="📊 RELATÓRIO DE VENDAS",
             description=f"📅 **Período:** {data_inicio_str} a {data_fim_str}",
             color=Cores.VENDA,
@@ -15380,111 +15465,70 @@ async def recriar_mensagens_vendas():
 # FUNÇÃO: enviar_painel_vendas
 # ────────────────────────────────────────────────────────────────────────────────
 async def enviar_painel_vendas():
+    """VDR NEXT comercial, preservando a consulta e o cálculo das comissões."""
     canal = bot.get_channel(CANAL_VENDAS_ID)
     if not canal:
-        logger.error("❌ Canal de vendas não encontrado")
+        logger.error('❌ Canal de vendas não encontrado')
         return
-
     estoque = await carregar_estoque()
-
-    # PATCH 002-A: somente saldo real, sem barras com teto artificial.
-    embed = discord.Embed(
-        title="🛒 ── CENTRAL DE VENDAS ── 🛒",
-        description="**Sistema de Encomendas • VDR 442**\n*Gerencie os pedidos, o estoque e as comissões*",
-        color=0x1ABC9C,
-        timestamp=agora()
-    )
-    embed.set_thumbnail(url=bot.user.display_avatar.url if bot.user else None)
-
-    embed.add_field(name="━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", value="", inline=False)
-
-    embed.add_field(
-        name="📦 ESTOQUE ATUAL",
-        value=(
-            f"```yaml\n"
-            f"PT:  {fmt_num(estoque['PT'])} pacotes\n"
-            f"SUB: {fmt_num(estoque['SUB'])} pacotes\n"
-            f"```\n"
+    embed = vdr_next_embed(
+        title='🛒  CENTRAL DE VENDAS  •  VDR NEXT',
+        description=(
+            '🟢 **COMERCIAL OPERACIONAL**  ·  Encomendas e entregas\n'
+            'Gerencie o ciclo completo: **pedido → entrega → pagamento → finalização**.\n'
+            f'{VDRNext.DIVISOR}'
         ),
-        inline=False
+        color=VDRNext.VERDE, timestamp=agora()
     )
-
     embed.add_field(
-        name="💰 TABELA DE PREÇOS",
-        value=(
-            "```yaml\n"
-            "🔫 PT:  R$ 50,00 (por munição)\n"
-            "🔫 SUB: R$ 90,00 (por munição)\n"
-            "```"
-        ),
-        inline=False
-    )
-
-    embed.add_field(name="━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", value="", inline=False)
-
+        name='📦  ESTOQUE DISPONÍVEL',
+        value=(f'**PT**  `{fmt_num(estoque["PT"])} pacotes`\n'
+               f'**SUB**  `{fmt_num(estoque["SUB"])} pacotes`'), inline=False)
     embed.add_field(
-        name="📖 COMO REALIZAR UMA VENDA",
-        value=(
-            "**1️⃣** Clique no botão **📝 Registrar Venda**\n"
-            "**2️⃣** Preencha os dados do pedido e a quantidade\n"
-            "**3️⃣** O pedido será enviado para o canal de Encomendas\n"
-            "**4️⃣** Acompanhe o pagamento e a entrega pelo painel do pedido"
-        ),
-        inline=False
-    )
-
-    embed.add_field(name="━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", value="", inline=False)
-
-    # ─── BUSCA AS COMISSÕES NO BANCO ───
-    comissoes_texto = ""
+        name='💰  TABELA DE PREÇOS',
+        value='**PT:** R$ 50,00 por munição\n**SUB:** R$ 90,00 por munição',
+        inline=False)
+    embed.add_field(
+        name='📋  FLUXO DE PEDIDOS',
+        value=('**01**  Clique em **Registrar Venda**.\n'
+               '**02**  Informe a organização, produtos e quantidades.\n'
+               '**03**  Acompanhe cada entrega no card correspondente.\n'
+               '**04**  Registre o pagamento e finalize o pedido.'), inline=False)
+    comissoes_texto = ''
     pool = await get_pool()
     if pool:
         async with pool.acquire() as conn:
-            comissoes = await conn.fetch("""
-                SELECT user_id, SUM(pt) as pt, SUM(sub) as sub, SUM(valor) as valor
-                FROM vendas 
-                WHERE comissao_paga = false AND cancelado = false
-                GROUP BY user_id
-                ORDER BY valor DESC
-            """)
+            comissoes = await conn.fetch("SELECT user_id, SUM(pt) AS pt, SUM(sub) AS sub, SUM(valor) AS valor "
+                "FROM vendas WHERE comissao_paga = false AND cancelado = false "
+                "GROUP BY user_id ORDER BY valor DESC")
             if comissoes:
                 guild = bot.get_guild(GUILD_ID)
                 for r in comissoes:
-                    nome = await pegar_apelido(r["user_id"], guild)
-                    valor_venda = r["valor"] or 0
-                    
-                    # ─── MUDANÇA AQUI: 0.10 virou 0.05 ───
-                    comissao = int(valor_venda * 0.05) 
-                    
+                    nome = await pegar_apelido(r['user_id'], guild)
+                    valor_venda = r['valor'] or 0
+                    comissao = int(valor_venda * 0.05)
                     if comissao > 0 or valor_venda > 0:
-                        comissoes_texto += f"👤 **{nome}**\n"
-                        comissoes_texto += f"   💊 {fmt_num(r['pt'])} PT | 💊 {fmt_num(r['sub'])} SUB\n"
-                        comissoes_texto += f"   💰 Vendas: {formatar_dinheiro(valor_venda)}\n"
-                        # ─── MUDANÇA AQUI: (10%) virou (5%) ───
-                        comissoes_texto += f"   💵 Comissão (5%): **{formatar_dinheiro(comissao)}**\n\n"
+                        comissoes_texto += (
+                            f'👤 **{nome}**\n'
+                            f'  PT {fmt_num(r["pt"])}  •  SUB {fmt_num(r["sub"])}\n'
+                            f'  Vendas: {formatar_dinheiro(valor_venda)}  •  '
+                            f'Comissão: **{formatar_dinheiro(comissao)}**\n\n')
             else:
-                comissoes_texto = "⚪ Nenhuma comissão pendente no momento.\n"
-
-    # Limita para não estourar o limite do Discord
-    comissoes_texto = comissoes_texto[:1000] + "..." if len(comissoes_texto) > 1000 else comissoes_texto
-    
-    # ─── MUDANÇA AQUI: Título do campo (10%) virou (5%) ───
-    embed.add_field(name="💸 COMISSÕES A PAGAR (5%)", value=f"```yaml\n{comissoes_texto.strip()}\n```", inline=False)
-    embed.add_field(name="━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", value="", inline=False)
-
+                comissoes_texto = '*Nenhuma comissão pendente.*'
+    if not comissoes_texto:
+        comissoes_texto = '*Nenhuma comissão pendente.*'
+    # Não exceder o limite nativo de 1024 caracteres por campo.
+    if len(comissoes_texto) > 1024:
+        comissoes_texto = comissoes_texto[:950].rsplit('\n', 1)[0] + '\n… mais comissões no relatório.'
+    embed.add_field(name='💸  COMISSÕES A PAGAR  •  5%', value=comissoes_texto, inline=False)
     embed.add_field(
-        name="📦 ENTREGAS PARCELADAS",
-        value="> *Pedidos acima de 8.000 munições são divididos automaticamente. Cada entrega precisa ser Paga + Entregue para o pedido ser finalizado.*",
-        inline=False
-    )
-
-    embed.set_footer(
-        text=f"🛡 Vida Rasa 442 • Atualizado em {agora().strftime('%d/%m/%Y às %H:%M')}",
-        icon_url=bot.user.display_avatar.url if bot.user else None
-    )
-
+        name='📦  ENTREGAS PARCELADAS',
+        value=('Pedidos acima de **8.000 munições** continuam divididos '
+               'automaticamente. Cada etapa mantém o fluxo de entrega e pagamento configurado.'),
+        inline=False)
+    vdr_next_painel(embed, 'COMERCIAL • VENDAS', VDRNext.VERDE)
     view = CalculadoraView()
-    await enviar_ou_atualizar_painel("painel_vendas", CANAL_VENDAS_ID, embed, view)
+    await enviar_ou_atualizar_painel('painel_vendas', CANAL_VENDAS_ID, embed, view)
 # ════════════════════════════════════════════════════════════════════════════════
 # ║  FIM DO BLOCO 12                                                            ║
 # ════════════════════════════════════════════════════════════════════════════════
@@ -16088,7 +16132,7 @@ class ConfirmarProducaoView(discord.ui.View):
             desc += f"📝 **Obs:** {self.obs}\n"
         desc += f"**Pólvora por galpão:** {self.polvora_por_galpao}\n**Pólvora total:** {polvora_total}\nInício: <t:{int(inicio.timestamp())}:t>\nTérmino: <t:{int(fim.timestamp())}:t>\n\n⏳ **Restante:** {tempo_real} min\n{barra(0)}"
         
-        msg = await safe_request(canal.send, embed=discord.Embed(title=f"🏭 Produção - {self.qtd_galpoes} Galpão(ões)", description=desc, color=0x3498db), view=SegundaTaskView(pid))
+        msg = await safe_request(canal.send, embed=vdr_next_embed(title=f"🏭 Produção - {self.qtd_galpoes} Galpão(ões)", description=desc, color=0x3498db), view=SegundaTaskView(pid))
         
         if not msg:
             await interaction.followup.send("❌ Erro ao enviar mensagem de produção!", ephemeral=True)
@@ -16236,7 +16280,7 @@ class ProducaoCompletaModal(discord.ui.Modal, title="🏭 Iniciar Produção"):
         capsulas_com = (base_com * polvora_por_galpao) // 400
         peso_com = capsulas_com * 0.05
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="⚖️ CONFIRMAÇÃO DE PRODUÇÃO",
             description=(
                 f"Você está prestes a iniciar **{qtd} galpão(ões)** com **{polvora_por_galpao} pólvoras** cada.\n\n"
@@ -16296,7 +16340,7 @@ class ProducaoMunicaoModal(discord.ui.Modal, title="🎯 Produzir Munição"):
         estoque_insumos = await carregar_estoque_insumos()
         canal_bau = interaction.guild.get_channel(CANAL_BAU_GALPAO_ID)
         if canal_bau:
-            embed_bau = discord.Embed(title="🔫 PRODUÇÃO DE MUNIÇÃO REALIZADA", color=0x2ecc71, timestamp=agora())
+            embed_bau = vdr_next_embed(title="🔫 PRODUÇÃO DE MUNIÇÃO REALIZADA", color=0x2ecc71, timestamp=agora())
             embed_bau.add_field(name="🔫 Tipo", value=f"**{tipo}**", inline=True)
             embed_bau.add_field(name="📦 Pacotes", value=f"**{fmt_num(pacotes)}** pacotes", inline=True)
             embed_bau.add_field(name="🔫 Munições", value=f"**{fmt_num(municoes)}** unidades", inline=True)
@@ -16335,7 +16379,7 @@ class RegistrarCapsulasModal(discord.ui.Modal, title="📦 Registrar Cápsulas")
         estoque = await carregar_estoque_insumos()
         canal_bau = interaction.guild.get_channel(CANAL_BAU_GALPAO_ID)
         if canal_bau:
-            embed_bau = discord.Embed(title="📦 ENTRADA DE CÁPSULAS", color=0x3498db, timestamp=agora())
+            embed_bau = vdr_next_embed(title="📦 ENTRADA DE CÁPSULAS", color=0x3498db, timestamp=agora())
             embed_bau.add_field(name="📦 Quantidade", value=f"**{fmt_num(quantidade)}** cápsulas", inline=True)
             embed_bau.add_field(name="👤 Registrado por", value=interaction.user.mention, inline=True)
             if self.observacao.value:
@@ -16371,7 +16415,7 @@ class RegistrarEmbalagensModal(discord.ui.Modal, title="📦 Registrar Embalagen
         estoque = await carregar_estoque_insumos()
         canal_bau = interaction.guild.get_channel(CANAL_BAU_GALPAO_ID)
         if canal_bau:
-            embed_bau = discord.Embed(title="📦 ENTRADA DE EMBALAGENS", color=0x3498db, timestamp=agora())
+            embed_bau = vdr_next_embed(title="📦 ENTRADA DE EMBALAGENS", color=0x3498db, timestamp=agora())
             embed_bau.add_field(name="📦 Quantidade", value=f"**{fmt_num(quantidade)}** embalagens", inline=True)
             embed_bau.add_field(name="👤 Registrado por", value=interaction.user.mention, inline=True)
             if self.observacao.value:
@@ -16415,7 +16459,7 @@ class AlugarGalpaoModal(discord.ui.Modal, title="📅 Alugar Galpão"):
         if not sucesso:
             await interaction.followup.send("❌ Erro ao salvar aluguel. Tente novamente.", ephemeral=True)
             return
-        embed = discord.Embed(title="📅 ALUGUEL REGISTRADO", description=f"🏭 **{galpao}**\n📅 **{dias} dias** adicionados", color=0x2ecc71, timestamp=agora())
+        embed = vdr_next_embed(title="📅 ALUGUEL REGISTRADO", description=f"🏭 **{galpao}**\n📅 **{dias} dias** adicionados", color=0x2ecc71, timestamp=agora())
         alugueis = await carregar_alugueis()
         dados = alugueis.get(galpao, {})
         total_dias = dados.get("dias", 0)
@@ -16570,7 +16614,7 @@ class GerenciamentoProducaoView(discord.ui.View):
     async def ver_alugueis(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.defer(ephemeral=True)
         alugueis = await carregar_alugueis()
-        embed = discord.Embed(title="📅 ── STATUS DOS ALUGUEIS ── 📅", description="🏭 VDR 442 • Galpões", color=0x1a1a2e, timestamp=agora())
+        embed = vdr_next_embed(title="📅 ── STATUS DOS ALUGUEIS ── 📅", description="🏭 VDR 442 • Galpões", color=0x1a1a2e, timestamp=agora())
         embed.set_author(name="🛡 Vida Rasa 442 • Alugueis", icon_url=bot.user.display_avatar.url if bot.user else None)
         for galpao, dados in alugueis.items():
             dias = dados["dias"]
@@ -16682,7 +16726,7 @@ class GerenciamentoProducaoView(discord.ui.View):
         await enviar_painel_gerenciamento_producao()
         await enviar_painel_caixa()
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="✅ COMISSÕES DE PRODUÇÃO PAGAS",
             description=f"O valor total de **{formatar_dinheiro(valor_comissao)}** foi descontado do caixa e as comissões foram zeradas.",
             color=0x2ecc71,
@@ -16708,7 +16752,7 @@ class GerenciamentoProducaoView(discord.ui.View):
             await interaction.response.send_message("❌ Apenas **ADM** ou **GERENTES** podem resetar as comissões!", ephemeral=True)
             return
             
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="⚠️ RESETAR COMISSÕES DE PRODUÇÃO",
             description="**ATENÇÃO!** Esta ação irá marcar **TODAS as produções atuais** como pagas.\n\n"
                         "As comissões de cápsulas **zerarão** no painel.\n\n"
@@ -16812,7 +16856,7 @@ async def enviar_painel_gerenciamento_producao():
             else:
                 comissoes_texto = "⚪ Nenhuma comissão pendente no momento.\n"
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="",
         description=(
             "# 🏭 GERENCIAMENTO DE PRODUÇÃO\n"
@@ -16968,7 +17012,7 @@ class EditarEstoqueCompletoModal(discord.ui.Modal, title="📦 EDITAR ESTOQUE CO
             except Exception as e:
                 logger.error(f"❌ Erro ao auditar edição de estoque: {e}")
 
-            embed = discord.Embed(title="✅ ── ESTOQUE ATUALIZADO ── ✅", description="📦 Sistema de Estoque • VDR 442", color=0x2ecc71, timestamp=agora())
+            embed = vdr_next_embed(title="✅ ── ESTOQUE ATUALIZADO ── ✅", description="📦 Sistema de Estoque • VDR 442", color=0x2ecc71, timestamp=agora())
             embed.set_author(name="🛡 Vida Rasa 442 • Estoque", icon_url=bot.user.display_avatar.url if bot.user else None)
             embed.add_field(name="━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", value="", inline=False)
             embed.add_field(name="🔫 MUNIÇÕES", value=f"```yaml\nPT: {fmt_num(estoque_atual['PT'])} pacotes\nSUB: {fmt_num(estoque_atual['SUB'])} pacotes\n```", inline=True)
@@ -17039,7 +17083,7 @@ class RegistrarPolvoraManualModal(discord.ui.Modal, title="🧨 Registrar Pólvo
         try:
             canal_log = bot.get_channel(CANAL_BAU_GALPAO_ID)
             if canal_log:
-                embed_log = discord.Embed(title="🧨 ENTRADA DE PÓLVORA (MANUAL)", color=0xe67e22, timestamp=agora())
+                embed_log = vdr_next_embed(title="🧨 ENTRADA DE PÓLVORA (MANUAL)", color=0xe67e22, timestamp=agora())
                 embed_log.add_field(name="📦 Quantidade", value=f"**{fmt_num(quantidade)}** unidades", inline=True)
                 embed_log.add_field(name="👤 Registrado por", value=interaction.user.mention, inline=True)
                 embed_log.add_field(name="📊 Estoque atual", value=f"**{fmt_num(estoque_novo)}** unidades", inline=True)
@@ -17131,7 +17175,7 @@ class RelatorioProducaoModal(discord.ui.Modal, title="📊 RELATÓRIO DE PRODUÇ
             await interaction.followup.send(f"📭 Nenhuma produção no período **{data_inicio_str}** a **{data_fim_str}**", ephemeral=True)
             return
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="📊 RELATÓRIO DE PRODUÇÃO",
             description=f"📅 **Período:** {data_inicio_str} a {data_fim_str}",
             color=Cores.PRODUCAO,
@@ -17283,7 +17327,7 @@ async def acompanhar_producao(pid):
                 try:
                     msg = await safe_fetch_message(canal, prod["msg_id"])
                 except:
-                    embed = discord.Embed(title="🏭 ── PRODUÇÃO EM ANDAMENTO ── 🏭", description="🔫 Sistema de Produção • VDR 442", color=0x3498db, timestamp=agora())
+                    embed = vdr_next_embed(title="🏭 ── PRODUÇÃO EM ANDAMENTO ── 🏭", description="🔫 Sistema de Produção • VDR 442", color=0x3498db, timestamp=agora())
                     embed.set_thumbnail(url=bot.user.display_avatar.url if bot.user else None)
                     embed.set_author(name="🛡 Vida Rasa 442 • Produção", icon_url=bot.user.display_avatar.url if bot.user else None)
                     embed.add_field(name="━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", value="", inline=False)
@@ -17321,7 +17365,7 @@ async def acompanhar_producao(pid):
                     ultimo_pct = pct_int
                     mins = int(restante // 60)
                     segundos = int(restante % 60)
-                    embed = discord.Embed(title="🏭 ── PRODUÇÃO EM ANDAMENTO ── 🏭", description="🔫 Sistema de Produção • VDR 442", color=0x3498db, timestamp=agora())
+                    embed = vdr_next_embed(title="🏭 ── PRODUÇÃO EM ANDAMENTO ── 🏭", description="🔫 Sistema de Produção • VDR 442", color=0x3498db, timestamp=agora())
                     embed.set_thumbnail(url=bot.user.display_avatar.url if bot.user else None)
                     embed.set_author(name="🛡 Vida Rasa 442 • Produção", icon_url=bot.user.display_avatar.url if bot.user else None)
                     embed.add_field(name="━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", value="", inline=False)
@@ -17400,7 +17444,7 @@ async def finalizar_producao(pid, msg, prod):
 
         canal_bau = bot.get_channel(CANAL_BAU_GALPAO_ID)
         if canal_bau:
-            embed_bau = discord.Embed(
+            embed_bau = vdr_next_embed(
                 title="",
                 description=(
                     f"# 🏭 PRODUÇÃO FINALIZADA\n"
@@ -17476,7 +17520,7 @@ async def verificar_heartbeat_producoes():
                         await safe_fetch_message(canal, prod["msg_id"])
                     except:
                         desc = await gerar_desc_producao(prod)
-                        embed = discord.Embed(title="🏭 Produção", description=desc, color=0x3498db)
+                        embed = vdr_next_embed(title="🏭 Produção", description=desc, color=0x3498db)
                         view = None if prod.get("segunda_task_confirmada") else SegundaTaskView(pid)
                         msg = await safe_request(canal.send, embed=embed, view=view)
                         if msg:
@@ -17568,7 +17612,7 @@ async def enviar_painel_fabricacao():
         logger.error("❌ Canal de fabricação não encontrado")
         return
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="",
         description=(
             "# 🏭 CENTRAL DE FABRICAÇÃO\n"
@@ -17699,7 +17743,7 @@ async def alertar_ruptura_estoque():
             logger.warning("⚠️ Canal de chat de produção não encontrado")
             return
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="🚨 ── ALERTA DE RUPTURA DE ESTOQUE ── 🚨",
             description=(
                 "**PRODUÇÃO, PRECISAMOS FABRICAR MUNIÇÃO COM URGÊNCIA!**\n\n" + 
@@ -17758,7 +17802,7 @@ async def alertar_estoque_baixo_vendas():
         if not canal:
             return
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="⚠️ ── ATENÇÃO VENDEDORES ── ⚠️",
             description="O estoque de munições está baixo!\n\n" + "\n".join(avisos),
             color=0xF1C40F,
@@ -18414,7 +18458,7 @@ class AdicionarCaixaModal(discord.ui.Modal, title="➕ Adicionar Dinheiro ao Cai
         await enviar_painel_caixa()
         valores = await buscar_caixa()
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="✅ DINHEIRO ADICIONADO",
             description=f"```yaml\n+{formatar_dinheiro(valor)} ({tipo_dinheiro.upper()})\n```",
             color=0x2ECC71,
@@ -18503,7 +18547,7 @@ class RemoverCaixaModal(discord.ui.Modal, title="➖ Remover Dinheiro do Caixa")
         await enviar_painel_caixa()
         valores_novos = await buscar_caixa()
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="✅ DINHEIRO REMOVIDO",
             description=f"```yaml\n-{formatar_dinheiro(valor)} ({tipo_dinheiro.upper()})\n```",
             color=0xE74C3C,
@@ -18566,7 +18610,7 @@ class AdicionarLavadoModal(discord.ui.Modal, title="💸 Adicionar Dinheiro Lava
         await enviar_painel_caixa()
         valores = await buscar_caixa()
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="💸 DINHEIRO SUJO ADICIONADO",
             description=f"```yaml\n+{formatar_dinheiro(valor)} (SUJO)\n```",
             color=0x9B59B6,
@@ -18676,7 +18720,7 @@ class LavarDinheiroModal(discord.ui.Modal, title="🧼 LAVAR DINHEIRO (CAIXA)"):
             if lavagens_membros:
                 canal_gerencia = interaction.guild.get_channel(CANAL_GERENCIA_ID)
                 if canal_gerencia:
-                    embed_repasse = discord.Embed(
+                    embed_repasse = vdr_next_embed(
                         title="💸 ── REPASSE DE LAVAGEM AOS MEMBROS ── 💸",
                         description="A lavagem com a outra facção foi concluída. Efetuem o pagamento!",
                         color=0xF1C40F,
@@ -18701,7 +18745,7 @@ class LavarDinheiroModal(discord.ui.Modal, title="🧼 LAVAR DINHEIRO (CAIXA)"):
             await enviar_painel_caixa()
             valores = await buscar_caixa()
 
-            embed = discord.Embed(
+            embed = vdr_next_embed(
                 title="🧼 ── DINHEIRO LAVADO ── 🧼",
                 description="✅ O dinheiro sujo foi convertido em limpo",
                 color=0x2ECC71,
@@ -18850,7 +18894,7 @@ class RelatorioCaixaModal(discord.ui.Modal, title="📈 Relatório do Caixa"):
                     inicio_dt, fim_dt
                 )
 
-            embed = discord.Embed(
+            embed = vdr_next_embed(
                 title="📈 ── RELATÓRIO DO CAIXA ── 📈",
                 description=(
                     f"📅 **Período:** {self.data_inicio.value} a {self.data_fim.value}\n"
@@ -19079,7 +19123,7 @@ class CaixaView(discord.ui.View):
             await interaction.followup.send("📭 Nenhuma movimentação registrada.", ephemeral=True)
             return
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="📊 ── HISTÓRICO DO CAIXA ── 📊",
             description=f"📋 Últimas **{len(movs)}** movimentações",
             color=0x3498DB,
@@ -19239,7 +19283,7 @@ async def gerar_embed_caixa():
     valores = await buscar_caixa()
     movimentacoes = await buscar_movimentacoes_caixa(5)
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="",
         description=(
             "# 💰 CAIXA DA FACÇÃO\n"
@@ -19554,7 +19598,7 @@ async def verificar_parcelas_vencendo():
 
                 if tipo == "receber":
                     # ─── NOVO VISUAL FOGO E SANGUE ───
-                    embed = discord.Embed(
+                    embed = vdr_next_embed(
                         title="",
                         description=(
                             f"# 🚨 PARCELA A RECEBER\n"
@@ -19577,7 +19621,7 @@ async def verificar_parcelas_vencendo():
                     embed.set_footer(text=f"🛡 Vida Rasa 442 • Empréstimo #{emprestimo_id}", icon_url=bot.user.display_avatar.url if bot.user else None)
                 else:
                     # ─── NOVO VISUAL FOGO E SANGUE ───
-                    embed = discord.Embed(
+                    embed = vdr_next_embed(
                         title="",
                         description=(
                             f"# 🚨 PARCELA A PAGAR\n"
@@ -19626,7 +19670,7 @@ async def verificar_parcelas_vencendo():
 async def gerar_embed_emprestimos():
     ativos = await listar_emprestimos_ativos()
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="🤝 ── EMPRÉSTIMOS ── 🤝",
         description="**VDR 442 • Gestão de Dívidas**\n*Controle os empréstimos feitos e recebidos pela facção*",
         color=0x9B59B6,
@@ -19743,7 +19787,7 @@ class NovoEmprestimoReceberModal(discord.ui.Modal, title="📥 Novo (A Receber)"
         await enviar_painel_emprestimos()
 
         # ─── NOVO VISUAL FOGO E SANGUE ───
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="",
             description=(
                 f"# ✅ EMPRÉSTIMO CRIADO\n"
@@ -19831,7 +19875,7 @@ class NovoEmprestimoPagarModal(discord.ui.Modal, title="📤 Novo (A Pagar)"):
         await enviar_painel_emprestimos()
 
         # ─── NOVO VISUAL FOGO E SANGUE ───
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="",
             description=(
                 f"# ✅ EMPRÉSTIMO CRIADO\n"
@@ -20000,7 +20044,7 @@ class EmprestimosView(discord.ui.View):
             await interaction.followup.send("📭 Nenhum empréstimo ativo.", ephemeral=True)
             return
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="📊 ── EMPRÉSTIMOS ATIVOS ── 📊",
             description=f"📋 Total: **{len(ativos)}**",
             color=0x9B59B6,
@@ -20046,7 +20090,7 @@ class EmprestimosView(discord.ui.View):
             await interaction.followup.send("📭 Nenhum empréstimo quitado ainda.", ephemeral=True)
             return
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="📜 ── HISTÓRICO DE EMPRÉSTIMOS ── 📜",
             description=f"📋 Últimos **{len(quitados)}** quitados",
             color=0x95A5A6,
@@ -21505,7 +21549,7 @@ async def enviar_aviso_meta_nao_batida(user_id, valor_original, valor_divida, mo
             nome_tipo = "DINHEIRO SUJO"
 
         if motivo == "NAO_BATEU":
-            embed = discord.Embed(
+            embed = vdr_next_embed(
                 title=f"🚨 ATENÇÃO! META DE {nome_tipo} NÃO BATIDA! 🚨",
                 description=(
                     f"```diff\n"
@@ -21539,7 +21583,7 @@ async def enviar_aviso_meta_nao_batida(user_id, valor_original, valor_divida, mo
             )
 
         else:
-            embed = discord.Embed(
+            embed = vdr_next_embed(
                 title="💀 VOCÊ PERDEU O SET! 💀",
                 description=(
                     f"```diff\n"
@@ -22903,7 +22947,7 @@ class ConfirmarDepositoView(discord.ui.View):
                     erro
                 )
 
-            embed = discord.Embed(
+            embed = vdr_next_embed(
                 title="",
                 description=(
                     "# ✅ DEPÓSITO CONFIRMADO\n"
@@ -23033,7 +23077,7 @@ class ConfirmarDepositoView(discord.ui.View):
             valor = int(row["valor"])
             user_id = str(row["user_id"])
 
-            embed = discord.Embed(
+            embed = vdr_next_embed(
                 title="",
                 description=(
                     "# ❌ DEPÓSITO REJEITADO\n"
@@ -23311,7 +23355,7 @@ class AdicionarDinheiroModal(discord.ui.Modal, title="💰 Adicionar Dinheiro Su
 
         canal = interaction.guild.get_channel(CANAL_CONFIRMAR_META_ID)
         if canal:
-            embed = discord.Embed(title="⏳ AGUARDANDO CONFIRMAÇÃO", description=f"**{interaction.user.mention}** declarou depósito de dinheiro.", color=0xF1C40F, timestamp=agora())
+            embed = vdr_next_embed(title="⏳ AGUARDANDO CONFIRMAÇÃO", description=f"**{interaction.user.mention}** declarou depósito de dinheiro.", color=0xF1C40F, timestamp=agora())
             embed.add_field(name="👤 Membro", value=interaction.user.mention, inline=True)
             embed.add_field(name="💰 Valor", value=formatar_dinheiro(v), inline=True)
             embed.add_field(name="📅 Data", value=agora().strftime('%d/%m/%Y %H:%M'), inline=True)
@@ -23346,7 +23390,7 @@ class AdicionarPolvoraModal(discord.ui.Modal, title="🧨 Adicionar Pólvora"):
 
         canal = interaction.guild.get_channel(CANAL_CONFIRMAR_META_ID)
         if canal:
-            embed = discord.Embed(title="⏳ AGUARDANDO CONFIRMAÇÃO", description=f"**{interaction.user.mention}** declarou depósito de pólvora.", color=0xF1C40F, timestamp=agora())
+            embed = vdr_next_embed(title="⏳ AGUARDANDO CONFIRMAÇÃO", description=f"**{interaction.user.mention}** declarou depósito de pólvora.", color=0xF1C40F, timestamp=agora())
             embed.add_field(name="👤 Membro", value=interaction.user.mention, inline=True)
             embed.add_field(name="🧨 Pólvora", value=f"{fmt_num(v)} un", inline=True)
             embed.add_field(name="📅 Data", value=agora().strftime('%d/%m/%Y %H:%M'), inline=True)
@@ -23412,7 +23456,7 @@ class EditarPolvoraModal(discord.ui.Modal, title="✏️ Editar Pólvora da Meta
         else:
             msg_estoque = "📦 Estoque: sem alteração"
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="✅ PÓLVORA DA META ATUALIZADA!",
             description=f"**👤 <@{self.user_id}>**",
             color=0x2ECC71,
@@ -23501,7 +23545,7 @@ class EditarMetaModal(discord.ui.Modal, title="✏️ Editar Meta"):
                 logger.error(f"❌ Erro ao auditar edição de meta: {e}")
 
             await atualizar_embed_meta(self.user_id)
-            embed = discord.Embed(title="✅ META ATUALIZADA COM SUCESSO!", description=f"**👤 <@{self.user_id}>**", color=0x2ecc71, timestamp=agora())
+            embed = vdr_next_embed(title="✅ META ATUALIZADA COM SUCESSO!", description=f"**👤 <@{self.user_id}>**", color=0x2ecc71, timestamp=agora())
             embed.add_field(name="💰 Dinheiro Sujo", value=formatar_dinheiro(novo_dinheiro), inline=True)
             embed.add_field(name="📦 Saldo Excedente", value=formatar_dinheiro(novo_saldo_excedente), inline=True)
             await interaction.followup.send(embed=embed, ephemeral=True)
@@ -23577,7 +23621,7 @@ class EditarDinheiroAcoesModal(discord.ui.Modal, title="✏️ Editar Dinheiro d
                 logger.error(f"❌ Erro ao auditar edição de ações: {e}")
 
             await atualizar_embed_meta(self.user_id)
-            embed = discord.Embed(title="✅ DINHEIRO DE AÇÕES ATUALIZADO!", description=f"**👤 <@{self.user_id}>**", color=0x2ecc71, timestamp=agora())
+            embed = vdr_next_embed(title="✅ DINHEIRO DE AÇÕES ATUALIZADO!", description=f"**👤 <@{self.user_id}>**", color=0x2ecc71, timestamp=agora())
             embed.add_field(name="⚔️ Dinheiro de Ações", value=formatar_dinheiro(novo_valor), inline=True)
             embed.add_field(name="👤 Por", value=interaction.user.mention, inline=True)
             await interaction.followup.send(embed=embed, ephemeral=True)
@@ -23650,7 +23694,7 @@ class EditarValorMetaModal(discord.ui.Modal, title="⚙️ Editar Valor da Meta"
             logger.error(f"❌ Erro ao auditar edição de valor da meta: {e}")
 
         await atualizar_embed_meta(self.user_id)
-        embed = discord.Embed(title="✅ VALOR DA META ATUALIZADO!", description=f"**👤 <@{self.user_id}>**", color=0x2ecc71, timestamp=agora())
+        embed = vdr_next_embed(title="✅ VALOR DA META ATUALIZADO!", description=f"**👤 <@{self.user_id}>**", color=0x2ecc71, timestamp=agora())
         embed.add_field(name="💰 NOVO VALOR DA META", value=f"```yaml\n{formatar_dinheiro(novo_valor)}\n```", inline=False)
         embed.add_field(name="👤 ALTERADO POR", value=interaction.user.mention, inline=True)
         embed.set_footer(text="🛡 Vida Rasa 442 • Sistema de Metas")
@@ -23798,7 +23842,7 @@ async def enviar_painel_solicitar_sala():
     canal = bot.get_channel(CANAL_SOLICITAR_SALA_ID)
     if not canal: return
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="📂 ── SOLICITAR SALA ── 📂",
         description="**VDR 442 • Sistema de Metas**\n*Crie salas de metas para os novos membros*",
         color=0x9B59B6,
@@ -24017,7 +24061,7 @@ class TipoMetaCargoView(discord.ui.View):
                                 erro
                             )
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="✅ CARGO ISENTO DE META",
             description=(
                 f"Cargo **{self.nome_cargo}** agora está "
@@ -24310,7 +24354,7 @@ class FecharMetasAutomaticoButton(discord.ui.Button):
         data_inicio_str = data_inicio.strftime("%d/%m/%Y")
         data_fim_str = data_fim.strftime("%d/%m/%Y")
         view = ConfirmarFechamentoAutomaticoView(data_inicio, data_fim, data_inicio_str, data_fim_str)
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="🔒 FECHAR METAS - SEMANA ANTERIOR",
             description=f"📅 **Período a ser fechado:**\n**{data_inicio_str}** a **{data_fim_str}**\n\n⚠️ **ATENÇÃO:** Esta ação irá:\n• Fechar TODAS as metas deste período\n• Gerar o relatório completo\n• Resetar as metas dos membros\n\n🔄 **Esta semana é calculada automaticamente!**\n📌 Sempre a semana anterior (Segunda a Domingo)",
             color=0xe67e22
@@ -24357,7 +24401,7 @@ class TrocarTipoMetaSelect(discord.ui.Select):
         # ─── Envia o Aviso Bonito no Canal de Avisos Metas ───
         canal_avisos = interaction.guild.get_channel(CANAL_AVISOS_METAS_ID)
         if canal_avisos:
-            embed_aviso = discord.Embed(
+            embed_aviso = vdr_next_embed(
                 title=f"⚠️ ── NOVA META DA SEMANA ── ⚠️",
                 description=(
                     f"📢 **Atenção, membros da Vida Rasa!**\n\n"
@@ -24444,7 +24488,7 @@ class TrocarTipoMetaButton(discord.ui.Button):
         emoji_atual = "🧨" if tipo_atual == "polvora" else "💰"
         nome_atual = "PÓLVORA" if tipo_atual == "polvora" else "DINHEIRO SUJO"
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="🎯 ── TROCAR TIPO DE META ── 🎯",
             description=(
                 f"**Tipo atual:** {emoji_atual} **{nome_atual}**\n\n"
@@ -24525,7 +24569,7 @@ class VerDividasButton(discord.ui.Button):
                 por_usuario[uid]["dinheiro"] += d["valor_divida"]
                 por_usuario[uid]["total_dinheiro"] += 1
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="📋 ── DÍVIDAS ATIVAS ── 📋",
             description=f"📊 Total: **{len(dividas)}** dívida(s) | **{len(por_usuario)}** membro(s)",
             color=0xE74C3C,
@@ -24619,7 +24663,7 @@ class RemoverDividaSelect(discord.ui.Select):
         await atualizar_embed_meta(int(user_id))
         await enviar_painel_relatorio_metas() # Atualiza o painel principal
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="✅ DÍVIDAS LIMPADAS",
             description=f"As dívidas de {nome} foram removidas com sucesso.",
             color=0x2ecc71,
@@ -24855,7 +24899,7 @@ class LimparTodasDividasButton(discord.ui.Button):
                         erro
                     )
 
-            embed = discord.Embed(
+            embed = vdr_next_embed(
                 title="✅ LIMPEZA GERAL DE DÍVIDAS",
                 description=(
                     "Todas as dívidas pendentes foram perdoadas.\n\n"
@@ -25033,7 +25077,7 @@ class DefinirMetaSoldadoModal(discord.ui.Modal, title="⚔️ Definir Meta de So
         except Exception as e:
             logger.error(f"❌ Erro ao auditar meta soldado: {e}")
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="✅ META DE SOLDADO DEFINIDA!",
             description=f"⚔️ **Novo valor:** {formatar_dinheiro(novo_valor)}\n\n👥 **{soldados_atualizados}** soldados atualizados",
             color=0x2ECC71,
@@ -25341,7 +25385,7 @@ class ResetarHorasSemanaButton(discord.ui.Button):
                     total_mecanicos += 1
                     total_horas += segundos
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="⚠️ ── RESETAR HORAS DA SEMANA ── ⚠️",
             description=(
                 "**ATENÇÃO!** Esta ação irá **ZERAR TODAS AS HORAS** "
@@ -25469,7 +25513,7 @@ class ConfirmarFechamentoAutomaticoView(discord.ui.View):
                     canal_resultados = interaction.channel
                 for i in range(0, len(membros_sem_meta), 10):
                     grupo = membros_sem_meta[i:i+10]
-                    embed = discord.Embed(title=f"⚠️ MEMBROS SEM META ({len(membros_sem_meta)} membros) - Parte {i//10 + 1}", color=0xf1c40f)
+                    embed = vdr_next_embed(title=f"⚠️ MEMBROS SEM META ({len(membros_sem_meta)} membros) - Parte {i//10 + 1}", color=0xf1c40f)
                     texto = ""
                     for idx, item in enumerate(grupo, i + 1):
                         member = interaction.guild.get_member(int(item["user_id"]))
@@ -25556,7 +25600,7 @@ async def gerar_relatorio_bonificacao(membros_com_bonificacao, semana_str, canal
         return False
 
     try:
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="🎁 ── BONIFICAÇÃO DE PÓLVORA ── 🎁",
             description=f"📅 **Semana:** {semana_str}\n📊 **Mínimo:** 5.000 pólvoras\n💰 **Valor:** R$ 80,00 por pólvora",
             color=0xF9CA24,
@@ -25590,7 +25634,7 @@ async def gerar_relatorio_bonificacao(membros_com_bonificacao, semana_str, canal
                 partes.append(parte_atual)
 
             for i, parte in enumerate(partes):
-                embed_i = discord.Embed(
+                embed_i = vdr_next_embed(
                     title=f"🎁 ── BONIFICAÇÃO DE PÓLVORA ({i+1}/{len(partes)}) ── 🎁" if i > 0 else "🎁 ── BONIFICAÇÃO DE PÓLVORA ── 🎁",
                     description=f"📅 **Semana:** {semana_str}" if i == 0 else "",
                     color=0xF9CA24,
@@ -25658,7 +25702,7 @@ async def verificar_dividas_prolongadas():
             nome = member.display_name if member else f"ID: {uid}"
             mencao = member.mention if member else f"<@{uid}>"
 
-            embed = discord.Embed(
+            embed = vdr_next_embed(
                 title="🚨 ── DÍVIDA PROLONGADA ── 🚨",
                 description=f"👤 {mencao}\n**{nome}** está devendo há **2 semanas ou mais**.",
                 color=0x8B0000,
@@ -25738,7 +25782,7 @@ async def _enviar_alerta_divida_membro(user_id, nivel, dividas_info):
             texto_dividas += f"🧨 Pólvora: **{fmt_num(dividas_info['polvora'])}** unidades\n"
 
         if nivel == 1:
-            embed = discord.Embed(
+            embed = vdr_next_embed(
                 title="🟡 ── LEMBRETE DE DÍVIDA ── 🟡",
                 description=(
                     f"**{member.display_name}**, você tem dívida pendente "
@@ -25749,7 +25793,7 @@ async def _enviar_alerta_divida_membro(user_id, nivel, dividas_info):
                 timestamp=agora()
             )
         elif nivel == 2:
-            embed = discord.Embed(
+            embed = vdr_next_embed(
                 title="🟠 ── ATENÇÃO: DÍVIDA PROLONGADA ── 🟠",
                 description=(
                     f"**{member.display_name}**, sua dívida já está em **2 semanas**.\n\n"
@@ -25760,7 +25804,7 @@ async def _enviar_alerta_divida_membro(user_id, nivel, dividas_info):
                 timestamp=agora()
             )
         else:
-            embed = discord.Embed(
+            embed = vdr_next_embed(
                 title="🔴 ── ÚLTIMO AVISO DE DÍVIDA ── 🔴",
                 description=(
                     f"**{member.display_name}**, sua dívida já passou de **3 semanas**.\n\n"
@@ -25826,7 +25870,7 @@ async def _enviar_alerta_divida_gerencia(user_id, nivel, dividas_info):
             texto_dividas += f"🧨 Pólvora: {fmt_num(dividas_info['polvora'])} unidades\n"
 
         if nivel == 2:
-            embed = discord.Embed(
+            embed = vdr_next_embed(
                 title="🟠 ── DÍVIDA DE 14 DIAS ── 🟠",
                 description=f"👤 {member.mention} — **{member.display_name}**",
                 color=0xE67E22,
@@ -25839,7 +25883,7 @@ async def _enviar_alerta_divida_gerencia(user_id, nivel, dividas_info):
                 inline=False
             )
         else:
-            embed = discord.Embed(
+            embed = vdr_next_embed(
                 title="🔴 ── DÍVIDA CRÍTICA (21+ DIAS) ── 🔴",
                 description=f"👤 {member.mention} — **{member.display_name}**",
                 color=0xE74C3C,
@@ -26678,7 +26722,7 @@ async def verificar_meta_concluida(user_id, valor_total):
                         canal = bot.get_channel(int(canal_id))
                         if canal:
                             user = await pegar_usuario(user_id)
-                            embed = discord.Embed(
+                            embed = vdr_next_embed(
                                 title="🎉 META SEMANAL CONCLUÍDA!",
                                 description=f"{user.mention} **parabéns!** Sua meta semanal foi atingida! 🎉",
                                 color=0x2ecc71
@@ -26834,7 +26878,7 @@ async def verificar_avisos_quarta():
                 # ────────────────────────────────────────────────────────────────
                 # EMBED DO AVISO
                 # ────────────────────────────────────────────────────────────────
-                embed = discord.Embed(
+                embed = vdr_next_embed(
                     title=(
                         f"⚠️ AVISO DE META SEMANAL "
                         f"({nome_tipo})"
@@ -27026,7 +27070,7 @@ async def verificar_avisos_quarta_forcado():
                 # ────────────────────────────────────────────────────────────────
                 # EMBED DE TESTE
                 # ────────────────────────────────────────────────────────────────
-                embed = discord.Embed(
+                embed = vdr_next_embed(
                     title=(
                         "⚠️ [TESTE] AVISO DE META SEMANAL "
                         f"({nome_tipo})"
@@ -27119,7 +27163,7 @@ async def enviar_painel_relatorio_metas():
         )
         return
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="",
         description=(
             "# 📊 GERENCIAMENTO DE METAS\n"
@@ -27579,7 +27623,7 @@ class BlindadosSelecionarVeiculoView(discord.ui.View):
             return await interaction.response.send_modal(RenovarBlindadoModal(blindado_id))
         dados = dict(row)
         dono = 'FACÇÃO' if dados['propriedade'] == 'FACCAO' else ('PARTICULAR' if dados['propriedade'] == 'PARTICULAR' else 'NÃO INFORMADO')
-        embed = discord.Embed(title=f"🚗 BLINDADO #{blindado_id} — {dados['tipo_veiculo']}", color=0x3498DB)
+        embed = vdr_next_embed(title=f"🚗 BLINDADO #{blindado_id} — {dados['tipo_veiculo']}", color=0x3498DB)
         embed.description = (
             f"**Placa:** `{dados['placa'] or 'PENDENTE'}`\n"
             f"**Responsável na garagem:** {dados['passaporte'] or '—'} - {dados['nome_responsavel'] or dados['user_id'] or '—'}\n"
@@ -27647,7 +27691,7 @@ async def enviar_painel_blindados():
         rows = await conn.fetch('''SELECT id, tipo_veiculo, placa, passaporte, nome_responsavel,
             user_id, propriedade, valor_taxa, data_vencimento
             FROM blindados WHERE ativo=TRUE ORDER BY id DESC''')
-    embed = discord.Embed(title='🚗 CONTROLE DE BLINDADOS • VDR 442',
+    embed = vdr_next_embed(title='🚗 CONTROLE DE BLINDADOS • VDR 442',
         description=('**Cadastro de veículos e controle de taxas**\n'
                      '👤 **PARTICULAR:** taxa de responsabilidade da facção.\n'
                      '🏴 **FACÇÃO:** veículo do patrimônio da facção.\n'
@@ -27691,7 +27735,7 @@ async def verificar_vencimento_blindados():
         if canal_aviso is None:
             return
         for b in vencidos:
-            embed = discord.Embed(title='🚨 TAXA DE BLINDADO VENCIDA',
+            embed = vdr_next_embed(title='🚨 TAXA DE BLINDADO VENCIDA',
                 description=('**A taxa precisa de renovação.**\n'
                     f"🚙 **Modelo:** {b['tipo_veiculo']}\n"
                     f"🔤 **Placa:** {b['placa'] or 'Não informada'}\n"
@@ -27929,7 +27973,7 @@ async def enviar_painel_grupos():
     try:
         grupos = await carregar_grupos_db()
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="👥 ── GERENCIAMENTO DE GRUPOS ── 👥",
             description="**VDR 442 • Organizações**\n*Controle os grupos parceiros e suas compras*",
             color=0x34495E,
@@ -28033,7 +28077,7 @@ class PainelGruposView(discord.ui.View):
             compras = await carregar_compras_grupo_db(grupo_id)
             tipo_org = dados.get('tipo_org', 'PISTA SEM PAINEL')
             info_tipo = TIPOS_ORGANIZACAO.get(tipo_org, TIPOS_ORGANIZACAO['PISTA SEM PAINEL'])
-            embed = discord.Embed(title=f"{info_tipo['emoji']} {dados['nome_org']}", color=0x3498db, timestamp=agora())
+            embed = vdr_next_embed(title=f"{info_tipo['emoji']} {dados['nome_org']}", color=0x3498db, timestamp=agora())
             info = f"**👤 LÍDER:** {dados['lider_nome']}\n**📱 TELEFONE:** {dados['lider_telefone']}\n"
             if dados.get('braco_nome'):
                 info += f"**👤 BRAÇO:** {dados['braco_nome']}\n"
@@ -28073,7 +28117,7 @@ class PainelGruposView(discord.ui.View):
                 await interaction.response.send_message("❌ APENAS ADM OU GERENTES!", ephemeral=True)
                 return False
             view = EscolherTipoView("registrar")
-            embed = discord.Embed(
+            embed = vdr_next_embed(
                 title="📌 SELECIONE O TIPO DE ORGANIZAÇÃO",
                 description=(
                     "**CLIQUE NO BOTÃO CORRESPONDENTE AO TIPO:**\n\n"
@@ -28151,7 +28195,7 @@ class PainelGruposView(discord.ui.View):
                     total_sub += compras.get("SUB", {}).get("quantidade", 0)
                 except:
                     pass
-            embed = discord.Embed(title="👥 ── GERENCIAMENTO DE GRUPOS ── 👥", description="📋 VDR 442 • Organizações", color=0x1a1a2e, timestamp=agora())
+            embed = vdr_next_embed(title="👥 ── GERENCIAMENTO DE GRUPOS ── 👥", description="📋 VDR 442 • Organizações", color=0x1a1a2e, timestamp=agora())
             embed.add_field(name="━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", value="", inline=False)
             embed.add_field(name="📌 TIPOS DE ORGANIZAÇÃO", value="📋 PISTA SEM PAINEL  →  APENAS PT\n📱 PISTA COM PAINEL  →  PT E SUB\n🤵 MAFIAS            →  PT E SUB\n🏚️ FAVELAS           →  PT E SUB\n🔧 MECÂNICA ILEGAL   →  PT E SUB", inline=False)
             embed.add_field(name="━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", value="", inline=False)
@@ -28233,7 +28277,7 @@ class GrupoView(discord.ui.View):
             await interaction.response.send_message("❌ GRUPO NÃO ENCONTRADO!", ephemeral=True)
             return
         view = EscolherTipoView("editar", {"grupo_id": self.grupo_id, "dados": dados})
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="📌 SELECIONE O NOVO TIPO DE ORGANIZAÇÃO",
             description=(
                 "**CLIQUE NO BOTÃO CORRESPONDENTE AO NOVO TIPO:**\n\n"
@@ -28268,7 +28312,7 @@ class GrupoView(discord.ui.View):
         compras = await carregar_compras_grupo_db(self.grupo_id)
         pt = compras.get("PT", {})
         sub = compras.get("SUB", {})
-        embed = discord.Embed(title=f"📦 COMPRAS - {self.nome_org}", color=0x2ecc71)
+        embed = vdr_next_embed(title=f"📦 COMPRAS - {self.nome_org}", color=0x2ecc71)
         if pt.get("quantidade", 0) > 0 or sub.get("quantidade", 0) > 0:
             if pt.get("quantidade", 0) > 0:
                 embed.add_field(name="🔫 PT", value=f"**{fmt_num(pt['quantidade'])}** PACOTES\n💰 {formatar_dinheiro(pt['valor'])}", inline=True)
@@ -28739,7 +28783,7 @@ class MensagemPedidoProntoModal(discord.ui.Modal, title="📦 Pedido Pronto"):
 📞 Confirme o quanto antes que está disponível e aguarde o envio da LOC de entrega.
 
 {self.nome.value} — {agora().strftime('%d/%m/%Y %H:%M')}"""
-        embed = discord.Embed(title="📋 ── MENSAGEM GERADA ── 📋", description="📦 Pedido Pronto", color=0x2ecc71, timestamp=agora())
+        embed = vdr_next_embed(title="📋 ── MENSAGEM GERADA ── 📋", description="📦 Pedido Pronto", color=0x2ecc71, timestamp=agora())
         embed.add_field(name="📝 MENSAGEM", value=f"```\n{mensagem}\n```", inline=False)
         embed.add_field(name="📌 DETALHES", value=f"👤 Gerado por: {interaction.user.mention}\n📅 {agora().strftime('%d/%m/%Y %H:%M:%S')}", inline=False)
         embed.set_footer(text="🛡 Vida Rasa 442 • Clique em 'Copiar' para copiar", icon_url=bot.user.display_avatar.url if bot.user else None)
@@ -28779,7 +28823,7 @@ Sua encomenda foi cancelada por não haver ninguém disponível para receber den
 Caso ainda tenha interesse, será necessário realizar um novo pedido.
 
 {self.nome.value} — {agora().strftime('%d/%m/%Y %H:%M')}"""
-        embed = discord.Embed(title="📋 ── MENSAGEM GERADA ── 📋", description="❌ Pedido Cancelado", color=0xe74c3c, timestamp=agora())
+        embed = vdr_next_embed(title="📋 ── MENSAGEM GERADA ── 📋", description="❌ Pedido Cancelado", color=0xe74c3c, timestamp=agora())
         embed.add_field(name="📝 MENSAGEM", value=f"```\n{mensagem}\n```", inline=False)
         embed.add_field(name="📌 DETALHES", value=f"👤 Gerado por: {interaction.user.mention}\n📅 {agora().strftime('%d/%m/%Y %H:%M:%S')}", inline=False)
         embed.set_footer(text="🛡 Vida Rasa 442 • Clique em 'Copiar' para copiar", icon_url=bot.user.display_avatar.url if bot.user else None)
@@ -28812,7 +28856,7 @@ Sua encomenda foi entregue e o pagamento foi confirmado.
 Agradecemos pela preferência!
 
 {self.nome.value} — {agora().strftime('%d/%m/%Y %H:%M')}"""
-        embed = discord.Embed(title="📋 ── MENSAGEM GERADA ── 📋", description="✅ Pedido Finalizado", color=0x2ecc71, timestamp=agora())
+        embed = vdr_next_embed(title="📋 ── MENSAGEM GERADA ── 📋", description="✅ Pedido Finalizado", color=0x2ecc71, timestamp=agora())
         embed.add_field(name="📝 MENSAGEM", value=f"```\n{mensagem}\n```", inline=False)
         embed.add_field(name="📌 DETALHES", value=f"👤 Gerado por: {interaction.user.mention}\n📅 {agora().strftime('%d/%m/%Y %H:%M:%S')}", inline=False)
         embed.set_footer(text="🛡 Vida Rasa 442 • Clique em 'Copiar' para copiar", icon_url=bot.user.display_avatar.url if bot.user else None)
@@ -28852,7 +28896,7 @@ class MensagemPagamentoPendenteModal(discord.ui.Modal, title="🔔 Pagamento Pen
 📱 Chave PIX: {self.pix.value}
 
 {self.nome.value} — {agora().strftime('%d/%m/%Y %H:%M')}"""
-        embed = discord.Embed(title="📋 ── MENSAGEM GERADA ── 📋", description="🔔 Pagamento Pendente", color=0xe67e22, timestamp=agora())
+        embed = vdr_next_embed(title="📋 ── MENSAGEM GERADA ── 📋", description="🔔 Pagamento Pendente", color=0xe67e22, timestamp=agora())
         embed.add_field(name="📝 MENSAGEM", value=f"```\n{mensagem}\n```", inline=False)
         embed.add_field(name="📌 DETALHES", value=f"👤 Gerado por: {interaction.user.mention}\n💰 Valor: R$ {valor_formatado}\n📱 PIX: {self.pix.value}\n📅 {agora().strftime('%d/%m/%Y %H:%M:%S')}", inline=False)
         embed.set_footer(text="🛡 Vida Rasa 442 • Clique em 'Copiar' para copiar", icon_url=bot.user.display_avatar.url if bot.user else None)
@@ -28893,7 +28937,7 @@ Consta uma pendência referente à sua última encomenda.
 Pedimos que o pagamento seja realizado o quanto antes.
 
 Obrigado!"""
-        embed = discord.Embed(title="📋 ── MENSAGEM GERADA ── 📋", description="💰 Pendência de Pagamento", color=0xf1c40f, timestamp=agora())
+        embed = vdr_next_embed(title="📋 ── MENSAGEM GERADA ── 📋", description="💰 Pendência de Pagamento", color=0xf1c40f, timestamp=agora())
         embed.add_field(name="📝 MENSAGEM", value=f"```\n{mensagem}\n```", inline=False)
         embed.add_field(name="📌 DETALHES", value=f"👤 Gerado por: {interaction.user.mention}\n💰 Valor: R$ {valor_formatado}\n📱 PIX: {self.pix.value}\n📅 {agora().strftime('%d/%m/%Y %H:%M:%S')}", inline=False)
         embed.set_footer(text="🛡 Vida Rasa 442 • Clique em 'Copiar' para copiar", icon_url=bot.user.display_avatar.url if bot.user else None)
@@ -28936,7 +28980,7 @@ class MensagemEntregaParcialModal(discord.ui.Modal, title="📦 Entrega Parcial"
 📍 Aguarde o contato para a próxima entrega.
 
 {interaction.user.display_name} — {agora().strftime('%d/%m/%Y %H:%M')}"""
-        embed = discord.Embed(title="📋 ── MENSAGEM GERADA ── 📋", description="📦 Entrega Parcial Realizada", color=0x3498db, timestamp=agora())
+        embed = vdr_next_embed(title="📋 ── MENSAGEM GERADA ── 📋", description="📦 Entrega Parcial Realizada", color=0x3498db, timestamp=agora())
         embed.add_field(name="📝 MENSAGEM", value=f"```\n{mensagem}\n```", inline=False)
         embed.add_field(name="📌 DETALHES", value=f"👤 Gerado por: {interaction.user.mention}\n📦 {atual}/{total}\n📅 {agora().strftime('%d/%m/%Y %H:%M:%S')}", inline=False)
         embed.set_footer(text="🛡 Vida Rasa 442 • Clique em 'Copiar' para copiar", icon_url=bot.user.display_avatar.url if bot.user else None)
@@ -28980,7 +29024,7 @@ class MensagemAvisoEntregaParcialModal(discord.ui.Modal, title="🔔 Aviso Entre
 💰 Valor referente a esta entrega: R$ {valor_formatado}
 📱 Chave PIX: {self.pix.value}
 📊 Progresso do pedido: {atual}/{total}"""
-        embed = discord.Embed(title="📋 ── MENSAGEM GERADA ── 📋", description="🔔 Aviso de Entrega Parcial", color=0x3498db, timestamp=agora())
+        embed = vdr_next_embed(title="📋 ── MENSAGEM GERADA ── 📋", description="🔔 Aviso de Entrega Parcial", color=0x3498db, timestamp=agora())
         embed.add_field(name="📝 MENSAGEM", value=f"```\n{mensagem}\n```", inline=False)
         embed.add_field(name="📌 DETALHES", value=f"👤 Gerado por: {interaction.user.mention}\n📦 {atual}/{total}\n💰 R$ {valor_formatado}\n📱 PIX: {self.pix.value}\n📅 {agora().strftime('%d/%m/%Y %H:%M:%S')}", inline=False)
         embed.set_footer(text="🛡 Vida Rasa 442 • Clique em 'Copiar' para copiar", icon_url=bot.user.display_avatar.url if bot.user else None)
@@ -29023,7 +29067,7 @@ Consta uma pendência de pagamento referente à última entrega realizada.
 Assim que o pagamento for identificado, daremos continuidade às próximas entregas do seu pedido.
 
 {interaction.user.display_name} — {agora().strftime('%d/%m/%Y %H:%M')}"""
-        embed = discord.Embed(title="📋 ── MENSAGEM GERADA ── 📋", description="🔔 Pendência com Próxima Entrega", color=0xe74c3c, timestamp=agora())
+        embed = vdr_next_embed(title="📋 ── MENSAGEM GERADA ── 📋", description="🔔 Pendência com Próxima Entrega", color=0xe74c3c, timestamp=agora())
         embed.add_field(name="📝 MENSAGEM", value=f"```\n{mensagem}\n```", inline=False)
         embed.add_field(name="📌 DETALHES", value=f"👤 Gerado por: {interaction.user.mention}\n💰 R$ {valor_formatado}\n📱 PIX: {self.pix.value}\n📅 {agora().strftime('%d/%m/%Y %H:%M:%S')}", inline=False)
         embed.set_footer(text="🛡 Vida Rasa 442 • Clique em 'Copiar' para copiar", icon_url=bot.user.display_avatar.url if bot.user else None)
@@ -29186,7 +29230,7 @@ class MenuMensagensView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     @discord.ui.button(label="📝 Gerar Mensagem", style=discord.ButtonStyle.primary, custom_id="gerar_mensagem_venda", emoji="📝")
     async def gerar_mensagem(self, interaction: discord.Interaction, button: discord.ui.Button):
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="📝 ── SELECIONE O TIPO ── 📝",
             description="Escolha a mensagem que deseja gerar:",
             color=0x1a1a2e,
@@ -29220,7 +29264,7 @@ async def enviar_painel_mensagens():
     canal = bot.get_channel(CANAL_TEXTOS_VENDAS_ID)
     if not canal: return
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="📝 ── GERADOR DE MENSAGENS ── 📝",
         description="**VDR 442 • Sistema de Vendas**\n*Gere textos prontos para enviar aos clientes*",
         color=0x1ABC9C,
@@ -29275,7 +29319,7 @@ async def on_message_delete(message):
     canal_log = bot.get_channel(CANAL_LOGS_GERAIS_ID)
     if not canal_log:
         return
-    embed = discord.Embed(title="🗑️ MENSAGEM DELETADA", description=f"👤 **{message.author.display_name}** deletou uma mensagem", color=0xe74c3c, timestamp=agora())
+    embed = vdr_next_embed(title="🗑️ MENSAGEM DELETADA", description=f"👤 **{message.author.display_name}** deletou uma mensagem", color=0xe74c3c, timestamp=agora())
     embed.add_field(name="📌 Canal", value=f"#{message.channel.name}", inline=True)
     embed.add_field(name="📝 Conteúdo", value=message.content[:500] if message.content else "📎 (sem texto)", inline=False)
     if message.attachments:
@@ -29297,7 +29341,7 @@ async def on_member_join(member):
     canal_entrada = bot.get_channel(CANAL_BOAS_VINDAS)
     if canal_entrada:
         try:
-            embed = discord.Embed(title="📥 MEMBRO ENTROU", description=f"👤 {member.mention}", color=0x2ecc71, timestamp=agora())
+            embed = vdr_next_embed(title="📥 MEMBRO ENTROU", description=f"👤 {member.mention}", color=0x2ecc71, timestamp=agora())
             embed.set_thumbnail(url=member.display_avatar.url)
             embed.add_field(name="👤 NOME", value=f"```yaml\n{member.display_name}\n```", inline=True)
             embed.add_field(name="🏷️ APELIDO", value=f"```yaml\n{member.name}\n```", inline=True)
@@ -29321,7 +29365,7 @@ async def on_member_join(member):
         suspeito = await verificar_suspeito_db(member.id)
         canal_log = bot.get_channel(CANAL_LOGS_GERAIS_ID)
         if suspeito:
-            embed = discord.Embed(title="🚨 ALERTA: SUSPEITO ENTROU!", description=f"👤 {member.mention}", color=0xe74c3c, timestamp=agora())
+            embed = vdr_next_embed(title="🚨 ALERTA: SUSPEITO ENTROU!", description=f"👤 {member.mention}", color=0xe74c3c, timestamp=agora())
             embed.set_thumbnail(url=member.display_avatar.url)
             embed.add_field(name="⚠️ STATUS", value="🔴 **Este usuário está na lista de suspeitos!**", inline=False)
             embed.add_field(name="📋 Motivo", value=suspeito['motivo'], inline=False)
@@ -29331,7 +29375,7 @@ async def on_member_join(member):
             if canal_log:
                 await safe_request(canal_log.send, embed=embed, view=AcaoSuspeitoView(member.id, None))
         else:
-            embed = discord.Embed(title="🔍 NOVO MEMBRO - VERIFICADO", description=f"👤 {member.mention} entrou no servidor", color=0x2ecc71, timestamp=agora())
+            embed = vdr_next_embed(title="🔍 NOVO MEMBRO - VERIFICADO", description=f"👤 {member.mention} entrou no servidor", color=0x2ecc71, timestamp=agora())
             embed.set_thumbnail(url=member.display_avatar.url)
             embed.add_field(name="✅ STATUS", value="✅ **Usuário verificado - Sem restrições**", inline=False)
             embed.set_footer(text="🛡 Sistema de Segurança VDR")
@@ -29360,7 +29404,7 @@ async def on_member_remove(member):
             tempo_formatado = f"{dias} dias e {horas}h"
         else:
             tempo_formatado = "Desconhecido"
-        embed = discord.Embed(title="📤 MEMBRO SAIU", description=f"👤 {member.mention}", color=0xe74c3c, timestamp=agora())
+        embed = vdr_next_embed(title="📤 MEMBRO SAIU", description=f"👤 {member.mention}", color=0xe74c3c, timestamp=agora())
         embed.set_thumbnail(url=member.display_avatar.url)
         embed.add_field(name="👤 NOME", value=f"```yaml\n{member.display_name}\n```", inline=True)
         embed.add_field(name="🏷️ APELIDO", value=f"```yaml\n{member.name}\n```", inline=True)
@@ -29386,15 +29430,15 @@ async def on_voice_state_update(member, before, after):
     if not canal_log:
         return
     if before.channel is None and after.channel is not None:
-        embed = discord.Embed(title="🔊 ENTROU NA CALL", description=f"👤 **{member.display_name}** entrou no canal de voz {after.channel.mention}", color=0x2ecc71, timestamp=agora())
+        embed = vdr_next_embed(title="🔊 ENTROU NA CALL", description=f"👤 **{member.display_name}** entrou no canal de voz {after.channel.mention}", color=0x2ecc71, timestamp=agora())
         embed.set_footer(text="Vida Rasa 442 • Logs")
         await canal_log.send(embed=embed)
     elif before.channel is not None and after.channel is None:
-        embed = discord.Embed(title="🔇 SAIU DA CALL", description=f"👤 **{member.display_name}** saiu do canal de voz {before.channel.mention}", color=0xe74c3c, timestamp=agora())
+        embed = vdr_next_embed(title="🔇 SAIU DA CALL", description=f"👤 **{member.display_name}** saiu do canal de voz {before.channel.mention}", color=0xe74c3c, timestamp=agora())
         embed.set_footer(text="Vida Rasa 442 • Logs")
         await canal_log.send(embed=embed)
     elif before.channel is not None and after.channel is not None and before.channel != after.channel:
-        embed = discord.Embed(title="🔁 MUDOU DE CALL", description=f"👤 **{member.display_name}** moveu de {before.channel.mention} para {after.channel.mention}", color=0xf1c40f, timestamp=agora())
+        embed = vdr_next_embed(title="🔁 MUDOU DE CALL", description=f"👤 **{member.display_name}** moveu de {before.channel.mention} para {after.channel.mention}", color=0xf1c40f, timestamp=agora())
         embed.set_footer(text="Vida Rasa 442 • Logs")
         await canal_log.send(embed=embed)
 
@@ -29409,7 +29453,7 @@ async def on_guild_channel_create(channel):
     canal_log = bot.get_channel(CANAL_LOGS_GERAIS_ID)
     if not canal_log:
         return
-    embed = discord.Embed(title="📢 CANAL CRIADO", description=f"📌 {channel.mention}\n📂 **Categoria:** {channel.category.name if channel.category else 'Nenhuma'}", color=0x2ecc71, timestamp=agora())
+    embed = vdr_next_embed(title="📢 CANAL CRIADO", description=f"📌 {channel.mention}\n📂 **Categoria:** {channel.category.name if channel.category else 'Nenhuma'}", color=0x2ecc71, timestamp=agora())
     embed.add_field(name="🆔 ID", value=channel.id, inline=True)
     embed.add_field(name="📌 Tipo", value=str(channel.type).capitalize(), inline=True)
     embed.set_footer(text="Vida Rasa 442 • Logs")
@@ -29426,7 +29470,7 @@ async def on_guild_channel_delete(channel):
     try:
         canal_log = bot.get_channel(CANAL_LOGS_GERAIS_ID)
         if canal_log:
-            embed = discord.Embed(title="🗑️ CANAL DELETADO", description=f"📌 #{channel.name}\n📂 **Categoria:** {channel.category.name if channel.category else 'Nenhuma'}", color=0xe74c3c, timestamp=agora())
+            embed = vdr_next_embed(title="🗑️ CANAL DELETADO", description=f"📌 #{channel.name}\n📂 **Categoria:** {channel.category.name if channel.category else 'Nenhuma'}", color=0xe74c3c, timestamp=agora())
             embed.add_field(name="🆔 ID", value=channel.id, inline=True)
             embed.add_field(name="📌 Tipo", value=str(channel.type).capitalize(), inline=True)
             embed.set_footer(text="Vida Rasa 442 • Logs")
@@ -29462,7 +29506,7 @@ async def on_member_update(before, after):
     if canal_log:
         try:
             if before.display_name != after.display_name:
-                embed = discord.Embed(title="✏️ NICKNAME ALTERADO", description=f"👤 **{before.display_name}** alterou o nickname", color=0xf1c40f, timestamp=agora())
+                embed = vdr_next_embed(title="✏️ NICKNAME ALTERADO", description=f"👤 **{before.display_name}** alterou o nickname", color=0xf1c40f, timestamp=agora())
                 embed.add_field(name="📝 ANTES", value=before.display_name, inline=True)
                 embed.add_field(name="📝 DEPOIS", value=after.display_name, inline=True)
                 embed.set_footer(text="Vida Rasa 442 • Logs")
@@ -29471,12 +29515,12 @@ async def on_member_update(before, after):
             cargos_adicionados = [r for r in after.roles if r not in before.roles]
             cargos_removidos = [r for r in before.roles if r not in after.roles]
             for cargo in cargos_adicionados:
-                embed = discord.Embed(title="➕ CARGO ADICIONADO", description=f"👤 **{after.display_name}**\n🏷️ **Cargo:** {cargo.mention}", color=0x2ecc71, timestamp=agora())
+                embed = vdr_next_embed(title="➕ CARGO ADICIONADO", description=f"👤 **{after.display_name}**\n🏷️ **Cargo:** {cargo.mention}", color=0x2ecc71, timestamp=agora())
                 embed.add_field(name="🆔 ID do cargo", value=cargo.id, inline=True)
                 embed.set_footer(text="Vida Rasa 442 • Logs")
                 await safe_request(canal_log.send, embed=embed)
             for cargo in cargos_removidos:
-                embed = discord.Embed(title="➖ CARGO REMOVIDO", description=f"👤 **{after.display_name}**\n🏷️ **Cargo:** {cargo.name}", color=0xe74c3c, timestamp=agora())
+                embed = vdr_next_embed(title="➖ CARGO REMOVIDO", description=f"👤 **{after.display_name}**\n🏷️ **Cargo:** {cargo.name}", color=0xe74c3c, timestamp=agora())
                 embed.add_field(name="🆔 ID do cargo", value=cargo.id, inline=True)
                 embed.set_footer(text="Vida Rasa 442 • Logs")
                 await safe_request(canal_log.send, embed=embed)
@@ -29626,7 +29670,7 @@ async def on_message_edit(before, after):
         try:
             if after.embeds:
                 embed_original = after.embeds[0]
-                novo_embed = discord.Embed(
+                novo_embed = vdr_next_embed(
                     title="🛡️ **SISTEMA DE SEGURANÇA VDR**",
                     description="```diff\n+ ALERTA DE SEGURANÇA DETECTADO\n```",
                     color=0x00ff88,
@@ -29667,7 +29711,7 @@ async def on_message_edit(before, after):
                     usuario_match = re.search(r'usuário\s+(.+?)\s+\((\d+)\)', conteudo)
                     usuario = usuario_match.group(1) if usuario_match else "Desconhecido"
                     user_id = usuario_match.group(2) if usuario_match else "N/A"
-                    novo_embed = discord.Embed(
+                    novo_embed = vdr_next_embed(
                         title="🛡️ **SISTEMA DE SEGURANÇA VDR**",
                         description="```diff\n- USUÁRIO VERIFICADO - SEM RESTRIÇÕES\n```",
                         color=0x00ccff,
@@ -29692,7 +29736,7 @@ async def on_message_edit(before, after):
         canal_log = bot.get_channel(CANAL_LOGS_GERAIS_ID)
         if not canal_log:
             return
-        embed = discord.Embed(title="✏️ MENSAGEM EDITADA", description=f"👤 **{before.author.display_name}** editou uma mensagem", color=0xf1c40f, timestamp=agora())
+        embed = vdr_next_embed(title="✏️ MENSAGEM EDITADA", description=f"👤 **{before.author.display_name}** editou uma mensagem", color=0xf1c40f, timestamp=agora())
         embed.add_field(name="📌 Canal", value=f"#{before.channel.name}", inline=True)
         embed.add_field(name="📝 ANTES", value=before.content[:500] if before.content else "(vazio)", inline=False)
         embed.add_field(name="📝 DEPOIS", value=after.content[:500] if after.content else "(vazio)", inline=False)
@@ -30309,7 +30353,7 @@ async def enviar_resumo_diario_ia():
             return
 
         # Header em embed + texto puro (resumo já é markdown)
-        embed_header = discord.Embed(
+        embed_header = vdr_next_embed(
             title="🤖 ── RESUMO DIÁRIO POR IA ── 🤖",
             description="Gerado automaticamente por Llama 3.3 via Groq",
             color=0x9B59B6,
@@ -30659,7 +30703,7 @@ async def registrar_auditoria(
                     nome_modulo = _audit_nome_modulo(modulo)
                     nome_acao = _audit_nome_acao(acao)
 
-                    embed = discord.Embed(
+                    embed = vdr_next_embed(
                         title=f"{emoji} ── AUDITORIA ── {emoji}",
                         description=f"**{nome_modulo}**",
                         color=cor,
@@ -30897,7 +30941,7 @@ class AuditoriaUsuarioModal(discord.ui.Modal, title="👤 AUDITORIA POR USUÁRIO
         except:
             pass
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="📋 ── AUDITORIA DE USUÁRIO ── 📋",
             description=f"👤 **{nome}**\n📊 Últimas **{len(registros)}** ações",
             color=0x9B59B6,
@@ -30944,7 +30988,7 @@ class AuditoriaBuscarModal(discord.ui.Modal, title="🔎 BUSCAR NA AUDITORIA"):
             await interaction.followup.send(f"📭 Nenhum resultado para **{termo}**.", ephemeral=True)
             return
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title=f"🔎 ── BUSCA: {termo} ── 🔎",
             description=f"📊 **{len(registros)}** resultados encontrados",
             color=0x9B59B6,
@@ -30991,7 +31035,7 @@ class EscolherModuloView(discord.ui.View):
             await interaction.followup.send(f"📭 Nenhum registro no módulo **{nome}**.", ephemeral=True)
             return
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title=f"{nome} • Últimas 20 ações",
             color=_audit_cor_modulo(modulo),
             timestamp=agora()
@@ -31109,7 +31153,7 @@ class PainelAuditoriaView(discord.ui.View):
             await interaction.followup.send("📭 Nenhum registro de auditoria.", ephemeral=True)
             return
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="🔍 ── ÚLTIMAS 20 AÇÕES ── 🔍",
             color=0x9B59B6,
             timestamp=agora()
@@ -31185,7 +31229,7 @@ class PainelAuditoriaView(discord.ui.View):
             await interaction.followup.send("📭 Nenhum registro nos últimos 7 dias.", ephemeral=True)
             return
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="📊 ── ESTATÍSTICAS • 7 DIAS ── 📊",
             description=f"📈 Total de ações: **{stats['total']}**",
             color=0x9B59B6,
@@ -31306,7 +31350,7 @@ async def enviar_painel_auditoria():
     canal = bot.get_channel(CANAL_AUDITORIA_ID)
     if not canal: return
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="",
         description=(
             "# 🔍 PAINEL DE AUDITORIA\n"
@@ -31582,7 +31626,7 @@ async def gerar_embed_inatividade(resultado, dias_minimos=7):
         len(resultado["atencao"]) + len(resultado["ativos"])
     )
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="📊 ── RELATÓRIO DE INATIVIDADE ── 📊",
         description=(
             f"📅 **{agora().strftime('%d/%m/%Y às %H:%M')}**\n"
@@ -31798,7 +31842,7 @@ async def relatorio_frequencia_semanal():
         if not resultado["criticos"] and not resultado["inativos"] and not resultado["atencao"]:
             texto += "✅ **Nenhum membro inativo esta semana!** A facção está ativa!"
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="📋 Controle de Frequência",
             description=texto,
             color=0x3498DB,
@@ -31951,6 +31995,7 @@ avisos_painel = set()
 # ────────────────────────────────────────────────────────────────────────────────
 async def enviar_ou_atualizar_painel(nome, canal_id, embed, view):
     global avisos_painel
+    embed = vdr_next_painel(embed, nome)
     canal = bot.get_channel(canal_id)
     
     if not canal:
@@ -32408,7 +32453,7 @@ class AdvertenciaModal(discord.ui.Modal, title="⚠️ Aplicar Advertência"):
             # Envia para o canal de histórico
             canal_hist = interaction.guild.get_channel(CANAL_HISTORICO_ADV_ID)
             if canal_hist:
-                embed = discord.Embed(
+                embed = vdr_next_embed(
                     title="⚠️ NOVA ADVERTÊNCIA APLICADA",
                     color=0xE74C3C,
                     timestamp=agora()
@@ -32663,7 +32708,7 @@ async def enviar_painel_advertencias():
         logger.error(f"❌ Canal de advertências não encontrado: {CANAL_ADVERTENCIAS_ID}")
         return
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="⚠️ ── CENTRAL DE ADVERTÊNCIAS ── ⚠️",
         description="**VDR 442 • Disciplina e Conduta**\n*Aqui você pode registrar e consultar as advertências da facção*",
         color=0xE74C3C,
@@ -32756,7 +32801,7 @@ class RemoverAdvertenciaView(discord.ui.View):
         membro = interaction.guild.get_member(int(user_id))
         nome = membro.display_name if membro else f"ID: {user_id}"
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title=f"🗑️ Remover Advertência — {nome}",
             description="Selecione abaixo qual advertência deseja remover:",
             color=0xE74C3C
@@ -32840,7 +32885,7 @@ class ConfirmarRemocaoView(discord.ui.View):
         # Envia para o canal de histórico
         canal_hist = interaction.guild.get_channel(CANAL_HISTORICO_ADV_ID)
         if canal_hist:
-            embed = discord.Embed(
+            embed = vdr_next_embed(
                 title="🗑️ ADVERTÊNCIA REMOVIDA",
                 color=0x2ECC71,
                 timestamp=agora()
@@ -32927,7 +32972,7 @@ async def cmd_status(ctx):
     guild = ctx.guild
     membros_online = len([m for m in guild.members if m.status != discord.Status.offline])
     membros_total = len([m for m in guild.members if not m.bot])
-    embed = discord.Embed(title="📊 STATUS - VIDA RASA 442", color=0x1e3a8a, timestamp=agora())
+    embed = vdr_next_embed(title="📊 STATUS - VIDA RASA 442", color=0x1e3a8a, timestamp=agora())
     embed.set_thumbnail(url=bot.user.display_avatar.url)
     embed.add_field(name="🟢 SISTEMA", value=f"✅ Online\n⏱️ {int(metricas.get_uptime() // 3600)}h {(int(metricas.get_uptime()) % 3600) // 60}m", inline=True)
     embed.add_field(name="👥 MEMBROS", value=f"🟢 {membros_online} online\n👤 {membros_total} total", inline=True)
@@ -32971,7 +33016,7 @@ async def cmd_dashboard(ctx):
     if not pool or pool._closed:
         status_geral = "🟡 BANCO OFFLINE"
         cor_status = Cores.AVISO
-    embed = discord.Embed(title=f"{Emojis.ESTATISTICA} DASHBOARD • VIDA RASA 442", description="**Sistema de Gerenciamento da Facção**", color=cor_status, timestamp=agora())
+    embed = vdr_next_embed(title=f"{Emojis.ESTATISTICA} DASHBOARD • VIDA RASA 442", description="**Sistema de Gerenciamento da Facção**", color=cor_status, timestamp=agora())
     embed.set_thumbnail(url=bot.user.display_avatar.url if bot.user else None)
     embed.set_author(name="🛡 Vida Rasa 442 • Dashboard", icon_url=bot.user.display_avatar.url if bot.user else None)
     embed.add_field(name="🟢 STATUS DO SISTEMA", value=f"```yaml\n{status_geral}\nUptime: {int(metricas.get_uptime() // 3600)}h {(int(metricas.get_uptime()) % 3600) // 60}m\n```", inline=True)
@@ -33042,7 +33087,7 @@ async def cmd_criar_adv(ctx):
 async def cmd_ver_estoque(ctx):
     estoque_municoes = await carregar_estoque()
     estoque_insumos = await carregar_estoque_insumos()
-    embed = discord.Embed(title="📦 ESTOQUE COMPLETO", color=0x3498db)
+    embed = vdr_next_embed(title="📦 ESTOQUE COMPLETO", color=0x3498db)
     embed.add_field(name="🔫 MUNIÇÕES", value=f"**PT:** {fmt_num(estoque_municoes['PT'])} pacotes ({fmt_num(estoque_municoes['PT'] * 50)} munições)\n**SUB:** {fmt_num(estoque_municoes['SUB'])} pacotes ({fmt_num(estoque_municoes['SUB'] * 50)} munições)", inline=False)
     embed.add_field(name="💊 INSUMOS", value=f"**Cápsulas:** {fmt_num(estoque_insumos['capsulas'])} unidades\n**Embalagens:** {fmt_num(estoque_insumos['embalagens'])} unidades", inline=False)
     await ctx.send(embed=embed)
@@ -33096,7 +33141,7 @@ async def cmd_forcar_baixa_pedido(ctx, pedido_numero: int):
             # Conta quantas linhas foram afetadas
             linhas_afetadas = resultado.split(" ")[1] if " " in resultado else "0"
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="✅ BAIXA FORÇADA COM SUCESSO",
             description=f"O pedido **#{pedido_numero:04d}** foi marcado como **Entregue e Pago**.\n\n📌 **{linhas_afetadas} parcelas** foram limpas no banco de dados.\nEle não deve mais aparecer no relatório de pendências.",
             color=0x2ECC71,
@@ -33141,7 +33186,7 @@ async def cmd_atualizar_lancamentos(ctx):
                 pass
 
     # ─── MONTA O NOVO EMBED (FORÇADO) ───
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="💸 ── LANÇAMENTOS FINANCEIROS ── 💸",
         description="**VDR 442 • Gestão de Saídas**\n*Registre compras, salários, aluguéis e outras despesas da facção.*",
         color=0x2ECC71,
@@ -33204,7 +33249,7 @@ async def cmd_historico_producao(ctx, limite: int = 10):
     if not rows:
         await ctx.send("📭 Nenhuma produção registrada ainda.")
         return
-    embed = discord.Embed(title="📋 HISTÓRICO DE PRODUÇÃO DE MUNIÇÃO", color=0x2ecc71)
+    embed = vdr_next_embed(title="📋 HISTÓRICO DE PRODUÇÃO DE MUNIÇÃO", color=0x2ecc71)
     for row in rows:
         data = row["data"]
         if data.tzinfo is None:
@@ -33233,7 +33278,7 @@ async def cmd_historico_vendas_estoque(ctx, limite: int = 10):
     if not rows:
         await ctx.send("📭 Nenhuma venda registrada ainda.")
         return
-    embed = discord.Embed(title="📋 HISTÓRICO DE VENDAS (ESTOQUE)", color=0xe74c3c)
+    embed = vdr_next_embed(title="📋 HISTÓRICO DE VENDAS (ESTOQUE)", color=0xe74c3c)
     for row in rows:
         data = row["data"]
         if data.tzinfo is None:
@@ -33258,7 +33303,7 @@ async def listar_ausentes(ctx):
     if not ausencias:
         await ctx.send("📭 Nenhum membro ausente.")
         return
-    embed = discord.Embed(title="📋 Membros Ausentes", color=0xe67e22)
+    embed = vdr_next_embed(title="📋 Membros Ausentes", color=0xe67e22)
     for ausencia in ausencias:
         embed.add_field(
             name=f"👤 {ausencia['nome']}",
@@ -33286,7 +33331,7 @@ async def remover_ausencia_cmd(ctx, member: discord.Member):
     cargo = ctx.guild.get_role(CARGO_AUSENTE_ID)
     if cargo and cargo in member.roles:
         await member.remove_roles(cargo)
-    embed = discord.Embed(title="✅ Ausência Removida (Retorno Antecipado)", description=f"A ausência de {member.mention} foi encerrada!", color=0x2ecc71)
+    embed = vdr_next_embed(title="✅ Ausência Removida (Retorno Antecipado)", description=f"A ausência de {member.mention} foi encerrada!", color=0x2ecc71)
     await ctx.send(embed=embed)
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -33315,7 +33360,7 @@ async def testar_live_cmd(ctx, plataforma: str = None, canal: str = None):
         await ctx.send('⚠️ Não foi possível consultar a Twitch agora (autenticação ou conexão). O estado da live foi preservado.')
         return
     if ao_vivo:
-        embed = discord.Embed(title=f"✅ ESTÁ AO VIVO! ({plataforma.upper()})", color=0x2ecc71)
+        embed = vdr_next_embed(title=f"✅ ESTÁ AO VIVO! ({plataforma.upper()})", color=0x2ecc71)
         embed.add_field(name="Canal", value=canal, inline=True)
         embed.add_field(name="Título", value=titulo[:100] if titulo else "Sem título", inline=False)
         if jogo:
@@ -33338,7 +33383,7 @@ async def listar_lives_cmd(ctx):
     if not lives:
         await ctx.send("📭 Nenhuma live cadastrada.")
         return
-    embed = discord.Embed(title="📡 LIVES CADASTRADAS", color=0x9146FF)
+    embed = vdr_next_embed(title="📡 LIVES CADASTRADAS", color=0x9146FF)
     grouped = {}
     for row in lives:
         uid = row["user_id"]
@@ -33447,7 +33492,7 @@ async def cmd_definir_meta(ctx, tipo: str = None):
 
     canal_gerencia = ctx.guild.get_channel(CANAL_GERENCIA_ID)
     if canal_gerencia:
-        embed_aviso = discord.Embed(
+        embed_aviso = vdr_next_embed(
             title=f"{emoji} ── TIPO DE META ALTERADO ── {emoji}",
             description=f"📅 **Tipo da semana agora:** {emoji} **{nome}**",
             color=0x9B59B6,
@@ -33461,7 +33506,7 @@ async def cmd_definir_meta(ctx, tipo: str = None):
         except:
             pass
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="✅ TIPO DE META ALTERADO",
         description=f"{emoji} **Novo tipo:** {nome}\n📊 **{contador} painéis atualizados**",
         color=0x2ECC71,
@@ -33498,7 +33543,7 @@ async def cmd_ver_dividas(ctx):
         else:
             por_usuario[uid]["dinheiro"] += d["valor_divida"]
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="📋 ── DÍVIDAS ATIVAS ── 📋",
         description=f"📊 **{len(dividas)}** dívida(s) | **{len(por_usuario)}** membro(s)",
         color=0xE74C3C,
@@ -33649,7 +33694,7 @@ async def cmd_listar_dividas(ctx):
         await ctx.send("✅ **Nenhuma dívida ativa no momento!**")
         return
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="🚨 ── DÍVIDAS ATIVAS (META DOBRADA) ── 🚨",
         description=f"📊 Total: **{len(dividas)}** membro(s) em dívida",
         color=0xE74C3C,
@@ -33692,7 +33737,7 @@ async def cmd_quitar_divida(ctx, member: discord.Member):
     await quitar_dividas(member.id)
     await atualizar_embed_meta(member.id)
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="✅ DÍVIDAS QUITADAS MANUALMENTE",
         description=f"👤 {member.mention}",
         color=0x2ECC71,
@@ -33732,7 +33777,7 @@ async def cmd_ver_divida(ctx, member: discord.Member = None):
         await ctx.send(f"✅ {member.mention} **não tem dívida ativa!**")
         return
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="🚨 ── DÍVIDA ATIVA ── 🚨",
         description=f"👤 {member.mention}",
         color=0xE74C3C,
@@ -33827,12 +33872,12 @@ async def cmd_limpar_sala(ctx):
                     await asyncio.sleep(1.5)
             except:
                 pass
-        embed = discord.Embed(title="🧹 SALA LIMPA!", description=f"✅ **{deletadas} mensagens deletadas!**\n📌 A última mensagem do bot foi mantida.", color=0x2ecc71, timestamp=agora())
+        embed = vdr_next_embed(title="🧹 SALA LIMPA!", description=f"✅ **{deletadas} mensagens deletadas!**\n📌 A última mensagem do bot foi mantida.", color=0x2ecc71, timestamp=agora())
         embed.set_footer(text=f"Comando executado por {ctx.author.display_name}")
         if ultima_msg_bot:
             if ultima_msg_bot.embeds:
                 embed_original = ultima_msg_bot.embeds[0]
-                novo_embed = discord.Embed(title=embed_original.title, description=embed_original.description, color=embed_original.color, timestamp=agora())
+                novo_embed = vdr_next_embed(title=embed_original.title, description=embed_original.description, color=embed_original.color, timestamp=agora())
                 for field in embed_original.fields:
                     novo_embed.add_field(name=field.name, value=field.value, inline=field.inline)
                 novo_embed.add_field(name="🧹 LIMPEZA REALIZADA", value=f"✅ {deletadas} mensagens deletadas por {ctx.author.mention}", inline=False)
@@ -34015,7 +34060,7 @@ async def cmd_previsao_estoque(ctx):
             return "🟡"
         return "🟢"
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="📈 ── PREVISÃO DE ESTOQUE ── 📈",
         description=(
             f"📅 Baseado no consumo médio dos **últimos 7 dias**\n"
@@ -34148,7 +34193,7 @@ async def cmd_testar_alertas_divida(ctx):
             nome = member.display_name if member else f"ID: {uid}"
             texto += f"{nivel_emoji} **{nome}** — {nivel_txt} ({dias} dias)\n"
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="🧪 SIMULAÇÃO DE ALERTAS DE DÍVIDA",
             description="**O que seria enviado se o loop rodasse agora:**",
             color=0x9B59B6,
@@ -34291,7 +34336,7 @@ async def cmd_perfil(ctx, member: discord.Member = None):
         # Monta o visual
         cor_perfil = 0x2ECC71 if total_divida == 0 else 0xE74C3C
         
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title=f"🕵️ ── DOSSÊ VDR 442 ── 🕵️",
             description=f"**{member.display_name.upper()}**\n*Ficha de Membros • Vida Rasa*",
             color=cor_perfil,
@@ -34522,7 +34567,7 @@ async def cmd_migrar_pedidos_finalizados(ctx):
         f"Já migrados (deletados sem contar): {deletados_sem_contar}"
     )
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="✅ ── MIGRAÇÃO CONCLUÍDA ── ✅",
         description="📦 Pedidos migrados do canal Encomendas para Pedidos Finalizados",
         color=0x2ECC71,
@@ -34586,7 +34631,7 @@ async def cmd_checar_banco(ctx):
                 "SELECT COALESCE(SUM(valor), 0) FROM vendas WHERE cancelado = true"
             ) or 0
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="📊 ── RELATÓRIO DO BANCO DE DADOS ── 📊",
             description="📦 Status atual dos pedidos no banco",
             color=0x3498DB,
@@ -34745,7 +34790,7 @@ async def cmd_ver_emprestimos(ctx):
         await ctx.send("📭 Nenhum empréstimo ativo.")
         return
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="📊 ── EMPRÉSTIMOS ATIVOS ── 📊",
         description=f"📋 Total: **{len(ativos)}**",
         color=0x9B59B6,
@@ -34807,7 +34852,7 @@ async def cmd_ver_parcelas_hoje(ctx):
             await ctx.send("📭 Nenhuma parcela vencendo hoje.")
             return
 
-        embed = discord.Embed(
+        embed = vdr_next_embed(
             title="🚨 ── PARCELAS VENCENDO HOJE ── 🚨",
             description=f"📅 **{hoje.strftime('%d/%m/%Y')}**",
             color=0xE74C3C,
@@ -34888,7 +34933,7 @@ async def cmd_testar_parcelas(ctx):
                 parcela_id = parcela["id"]
 
                 if tipo == "receber":
-                    embed = discord.Embed(
+                    embed = vdr_next_embed(
                         title="🚨 ── [TESTE] PARCELA A RECEBER ── 🚨",
                         description=f"📅 Vence: {parcela['data_vencimento'].strftime('%d/%m/%Y')}",
                         color=0xE74C3C,
@@ -34902,7 +34947,7 @@ async def cmd_testar_parcelas(ctx):
                     embed.add_field(name="💰 Total", value=f"```yaml\n{formatar_dinheiro(valor_total)}\n```", inline=True)
                     embed.set_footer(text=f"🛡 Vida Rasa 442 • Empréstimo #{emprestimo_id} • TESTE")
                 else:
-                    embed = discord.Embed(
+                    embed = vdr_next_embed(
                         title="🚨 ── [TESTE] PARCELA A PAGAR ── 🚨",
                         description=f"📅 Vence: {parcela['data_vencimento'].strftime('%d/%m/%Y')}",
                         color=0xE67E22,
@@ -35331,7 +35376,7 @@ async def verificar_seguranca_entrada(member):
             if member_check and guild.name not in servidores_suspeitos:
                 servidores_suspeitos.append(guild.name)
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="🕵️ Usuário Suspeito | XISpy" if suspeito else "🕵️ Verificação | XISpy",
         color=cor,
         timestamp=agora()
@@ -35462,7 +35507,7 @@ async def cmd_verificar(ctx, *, alvo: str = None):
             if member_check and guild.name not in servidores_suspeitos:
                 servidores_suspeitos.append(guild.name)
     cor = 0xe74c3c if suspeito else 0x2ecc71
-    embed = discord.Embed(title="🕵️ Usuário Suspeito | XISpy" if suspeito else "🕵️ Verificação | XISpy", color=cor, timestamp=agora())
+    embed = vdr_next_embed(title="🕵️ Usuário Suspeito | XISpy" if suspeito else "🕵️ Verificação | XISpy", color=cor, timestamp=agora())
     embed.set_thumbnail(url=user.display_avatar.url)
     if servidores_suspeitos:
         descricao = f"O usuário **{user.name}** ({user.display_name}) • `{user_id}` está em **{len(servidores_suspeitos)}** servidor(es) suspeito(s)."
@@ -35511,7 +35556,7 @@ async def cmd_verificar(ctx, *, alvo: str = None):
 async def cmd_add_suspeito(ctx, member: discord.Member, *, motivo: str = "Não informado"):
     sucesso = await adicionar_suspeito_db(member.id, motivo, ctx.author.id)
     if sucesso:
-        embed = discord.Embed(title="✅ SUSPEITO ADICIONADO", description=f"👤 {member.mention}\n📝 Motivo: {motivo}", color=0xe74c3c, timestamp=agora())
+        embed = vdr_next_embed(title="✅ SUSPEITO ADICIONADO", description=f"👤 {member.mention}\n📝 Motivo: {motivo}", color=0xe74c3c, timestamp=agora())
         await ctx.send(embed=embed)
     else:
         await ctx.send("❌ Erro ao adicionar suspeito!")
@@ -35527,7 +35572,7 @@ async def cmd_add_suspeito(ctx, member: discord.Member, *, motivo: str = "Não i
 async def cmd_remove_suspeito(ctx, member: discord.Member):
     sucesso = await remover_suspeito_db(member.id)
     if sucesso:
-        embed = discord.Embed(title="✅ SUSPEITO REMOVIDO", description=f"👤 {member.mention} foi removido da lista.", color=0x2ecc71, timestamp=agora())
+        embed = vdr_next_embed(title="✅ SUSPEITO REMOVIDO", description=f"👤 {member.mention} foi removido da lista.", color=0x2ecc71, timestamp=agora())
         await ctx.send(embed=embed)
     else:
         await ctx.send("❌ Erro ao remover suspeito!")
@@ -35545,7 +35590,7 @@ async def cmd_listar_suspeitos(ctx):
     if not suspeitos:
         await ctx.send("📭 Nenhum suspeito registrado.")
         return
-    embed = discord.Embed(title="🚨 LISTA DE SUSPEITOS", color=0xe74c3c, timestamp=agora())
+    embed = vdr_next_embed(title="🚨 LISTA DE SUSPEITOS", color=0xe74c3c, timestamp=agora())
     for i, s in enumerate(suspeitos, 1):
         embed.add_field(
             name=f"{i}. <@{s['user_id']}>",
@@ -35582,7 +35627,7 @@ async def cmd_auditoria_recente(ctx, quantidade: int = 20):
         await ctx.send("📭 Nenhum registro de auditoria encontrado.")
         return
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="📋 ── AUDITORIA RECENTE ── 📋",
         description=f"Últimas **{len(registros)}** ações registradas",
         color=0x9B59B6,
@@ -35677,7 +35722,7 @@ async def cmd_auditoria_usuario(ctx, alvo: str = None, quantidade: int = 20):
     except:
         pass
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title="📋 ── AUDITORIA DE USUÁRIO ── 📋",
         description=f"👤 **{nome_user}**\n📊 Últimas **{len(feitas)}** ações feitas",
         color=0x9B59B6,
@@ -35753,7 +35798,7 @@ async def cmd_auditoria_modulo(ctx, modulo: str = None, quantidade: int = 20):
         await ctx.send(f"📭 Nenhum registro no módulo **{modulo}**.")
         return
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title=f"📋 ── AUDITORIA • {_audit_nome_modulo(modulo)} ── 📋",
         description=f"📊 Últimos **{len(registros)}** registros",
         color=_audit_cor_modulo(modulo),
@@ -35816,7 +35861,7 @@ async def cmd_auditoria_stats(ctx, dias: int = 7):
         await ctx.send(f"📭 Nenhum registro nos últimos {dias} dias.")
         return
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title=f"📊 ── ESTATÍSTICAS DE AUDITORIA ── 📊",
         description=f"📅 Últimos **{dias}** dias",
         color=0x9B59B6,
@@ -35887,7 +35932,7 @@ async def cmd_auditoria_buscar(ctx, *, termo: str = None):
         await ctx.send(f"📭 Nenhum resultado encontrado para **{termo}**.")
         return
 
-    embed = discord.Embed(
+    embed = vdr_next_embed(
         title=f"📋 ── BUSCA: {termo} ── 📋",
         description=f"🔍 **{len(registros)}** resultados encontrados",
         color=0x9B59B6,
@@ -36561,7 +36606,7 @@ async def on_message(message: discord.Message):
                 canal_log = bot.get_channel(CANAL_LOG_DOACOES_ID)
                 if canal_log:
                     # ─── NOVO VISUAL FOGO E SANGUE ───
-                    embed = discord.Embed(
+                    embed = vdr_next_embed(
                         title="",
                         description=(
                             f"# 🧾 COMPROVANTE DE DOAÇÃO\n"
@@ -36930,7 +36975,7 @@ async def backup_tabelas_criticas():
         json_data = json.dumps(backup, default=serializar, ensure_ascii=False, indent=2)
         arquivo = discord.File(io.BytesIO(json_data.encode('utf-8')),
                                filename=f'backup_vdr_{agora_str}.json')
-        embed = discord.Embed(title="💾 ── BACKUP AUTOMÁTICO ── 💾",
+        embed = vdr_next_embed(title="💾 ── BACKUP AUTOMÁTICO ── 💾",
             description=f"📅 {agora().strftime('%d/%m/%Y às %H:%M')}",
             color=0x2ECC71,timestamp=agora())
         embed.add_field(name="📦 Tabelas",value=str(len(backup)),inline=True)
@@ -37039,7 +37084,7 @@ class Notificacoes:
 @bot.command(name="notificacoes")
 @commands.has_permissions(administrator=True)
 async def cmd_notificacoes(ctx):
-    embed = discord.Embed(title="🔔 NOTIFICAÇÕES", color=0x3498DB, timestamp=agora())
+    embed = vdr_next_embed(title="🔔 NOTIFICAÇÕES", color=0x3498DB, timestamp=agora())
     txt = ""
     for t, ativo in Notificacoes.TIPOS.items():
         txt += f"{'🟢' if ativo else '🔴'} `{t}`\n"
@@ -37146,7 +37191,7 @@ async def cmd_mood(ctx):
 async def cmd_conquistas(ctx, member: discord.Member = None):
     target = member or ctx.author
     cs = await Conquistas.listar_usuario(target.id)
-    embed = discord.Embed(title=f"🏆 CONQUISTAS - {target.display_name}", description=f"Total: **{len(cs)}**", color=0xF9CA24, timestamp=agora())
+    embed = vdr_next_embed(title=f"🏆 CONQUISTAS - {target.display_name}", description=f"Total: **{len(cs)}**", color=0xF9CA24, timestamp=agora())
     embed.set_thumbnail(url=target.display_avatar.url)
     if cs:
         txt = "".join(f"{c.get('emoji', '🏆')} **{c.get('nome', c['chave'])}**\n   {c.get('desc', '')}\n   📅 {c['data'].strftime('%d/%m/%Y') if c.get('data') else '?'}\n\n" for c in cs[:15])
@@ -37166,7 +37211,7 @@ async def cmd_conquistas(ctx, member: discord.Member = None):
 @commands.has_permissions(administrator=True)
 async def cmd_cache_stats(ctx):
     st = cache.stats()
-    embed = discord.Embed(title="📦 CACHE STATS", color=0x3498DB, timestamp=agora())
+    embed = vdr_next_embed(title="📦 CACHE STATS", color=0x3498DB, timestamp=agora())
     embed.add_field(name="📊 Tamanho", value=f"{st['size']}/200", inline=True)
     embed.add_field(name="✅ Hits", value=f"{st['hits']}", inline=True)
     embed.add_field(name="❌ Misses", value=f"{st['misses']}", inline=True)
