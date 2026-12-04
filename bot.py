@@ -1,5 +1,5 @@
 #════════════════════════════════════════════════════════════════════════════════
-# ║  BOT VDR V8.22.0 — VDR NEXT / REFORMULAÇÃO VISUAL COMPLETA                                      ║
+# ║  BOT VDR V8.23.0 — VDR NEXT ROYAL / REFORMA VISUAL E CENTRAL ADMINISTRATIVA                                      ║
 # ║  Vida Rasa 442 • Sistema de Gerenciamento                                  ║
 # ════════════════════════════════════════════════════════════════════════════════
 # ║  01. Configurações Globais                                                 ║
@@ -97,8 +97,8 @@ bot = commands.Bot(command_prefix="!", intents=discord.Intents.all())
 # ────────────────────────────────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO, handlers=[logging.StreamHandler(sys.stdout)])
 logger = logging.getLogger('VDR_BOT_V8')
-VERSAO_BOT = 'V8.22.0'  # PATCH 022 — VDR NEXT / identidade visual unificada
-PATCH_ATUAL = 'PATCH 022'
+VERSAO_BOT = 'V8.23.0'  # PATCH 023 — NEXT ROYAL / central administrativa e visual unificado
+PATCH_ATUAL = 'PATCH 023'
 
 # ────────────────────────────────────────────────────────────────────────────────
 # 1.2 — TOKENS E VARIÁVEIS DE AMBIENTE
@@ -297,6 +297,81 @@ CANAL_BLINDADOS_VENCIMENTO_ID = 1569440929696190554
 CANAL_ORIENTACAO_ID = 1570785193525117128
 CANAL_REGISTRO_INDICACAO_ID = 1570769372988051476
 CANAL_HISTORICO_INDICACAO_ID = 1570769530286776433
+
+# ═════ PATCH 023 — IDS CONFIRMADOS PELO USUÁRIO / CENTRAL NEXT ROYAL ═════
+CANAL_CENTRAL_ADMINISTRATIVA_ID = 1578398533545889982
+CANAIS_NEXT_ROYAL_CONFIRMADOS = {
+    1337339981886132255: '☁️・nuvem',
+    1539601182136209408: '🤖・comandos-bot',
+    1524384883869225061: '⚙️・executar-cmd-bot',
+    1478381934026424391: '📝・logs-vendas-edições',
+    1544676962570608721: '🪪・verificação-de-player',
+    1397254523483066479: '🎙️・442',
+    1229526645111656562: '👋・entrou',
+    1462457604939841851: '📜・historico',
+    1559662664517554276: '📦・pedidos-a-entregar',
+    1356174712337862819: '⚙️・produzindo-agora',
+    1578398533545889982: '👑・central-administrativa',
+}
+# Renomeações adicionais são feitas SOMENTE quando o ID é conhecido e
+# o nome atual identifica a finalidade; nunca descobrir canais por semelhança.
+CANAIS_NEXT_ROYAL_ICONS = {
+    CANAL_REGISTRO_ID: '🪪',
+    CANAL_SOLICITAR_SALA_ID: '🗝️',
+    CANAL_FABRICACAO_ID: '🏭',
+    CANAL_GERENCIAMENTO_PRODUCAO_ID: '⚙️',
+    CANAL_BAU_GALPAO_ID: '📦',
+    CANAL_BAU_GALPAO_SUL_ID: '📤',
+    CANAL_CALCULO_POLVORA_ID: '🧮',
+    CANAL_REGISTRO_POLVORA_ID: '🧨',
+    CANAL_CALCULADORA_ID: '🧮',
+    CANAL_TEXTOS_VENDAS_ID: '📖',
+    CANAL_PEDIDOS_FINALIZADOS_ID: '✅',
+    CANAL_PEDIDOS_A_PAGAR_ID: '💳',
+    CANAL_ESCALACOES_ID: '⚔️',
+    CANAL_RELATORIO_ACOES_ID: '🏆',
+    CANAL_INICIAR_LAVAGEM_ID: '💸',
+    CANAL_LAVAGEM_MEMBROS_ID: '💵',
+    CANAL_RELATORIO_LAVAGEM_ID: '📊',
+    CANAL_CADASTRO_LIVE_ID: '🔗',
+    CANAL_DIVULGACAO_LIVE_ID: '📡',
+    CANAL_BOTAO_AUSENCIA_ID: '🗓️',
+    CANAL_REGISTRO_AUSENCIA_ID: '📋',
+    CANAL_GERENCIA_ID: '👑',
+    CANAL_GRUPOS_ID: '👥',
+    CANAL_RELATORIO_FINANCEIRO_ID: '📊',
+    CANAL_RELATORIO_METAS_ID: '📈',
+    CANAL_LANCAMENTOS_ID: '💳',
+    CANAL_HISTORICO_LANCAMENTOS_ID: '📜',
+    CANAL_LOGS_GERAIS_ID: '🤖',
+    CANAL_AUDITORIA_ID: '🔎',
+    CANAL_BAU_MEMBROS_ID: '📦',
+    CANAL_BAU_LOG_ID: '📋',
+    CANAL_ARMAS_ESTOQUE_ID: '🔫',
+    CANAL_ARMAS_LOG_ID: '📜',
+    CANAL_AVISOS_VIDA_RASA_ID: '📢',
+    CANAL_AVISOS_ACOES_ID: '📢',
+    CANAL_AVISOS_VENDAS_ID: '📢',
+    CANAL_AVISOS_METAS_ID: '📢',
+    CANAL_CRIAR_AVISOS_ID: '📣',
+    CANAL_AVISOS_PRODUCAO_ID: '📢',
+    CANAL_CONTROLE_FREQUENCIA_ID: '✅',
+    CANAL_CHAT_PRODUCAO_ID: '💬',
+    CANAL_CHAT_VENDAS_ID: '💬',
+    CANAL_DOACOES_ID: '💸',
+    CANAL_LOG_DOACOES_ID: '📜',
+    CANAL_TRANSFERENCIAS_ID: '🏦',
+    CANAL_ADVERTENCIAS_ID: '⚠️',
+    CANAL_HISTORICO_ADV_ID: '📜',
+    CANAL_COMPRAS_REEMBOLSO_ID: '💳',
+    CANAL_CONFIRMAR_META_ID: '✅',
+    CANAL_BLINDADOS_CADASTRO_ID: '🚘',
+    CANAL_BLINDADOS_VENCIMENTO_ID: '🗓️',
+    CANAL_ORIENTACAO_ID: '👉',
+    CANAL_REGISTRO_INDICACAO_ID: '📝',
+    CANAL_HISTORICO_INDICACAO_ID: '📜',
+}
+
 PIX_CHAVE = "02912141508"  # Ex: 11999999999
 PIX_NOME = "Dickson Souza Soares" 
 PIX_CIDADE = "Eunapolis" # Sem acentos!
@@ -1577,16 +1652,27 @@ def safe_int(valor, default=0):
 # FUNÇÃO: capitalizar_nome
 # ────────────────────────────────────────────────────────────────────────────────
 def capitalizar_nome(texto):
-    if not texto:
+    """Nomes de pessoas em título, preservando preposições portuguesas.
+
+    Nunca usar para senha, telefone, link, ID, placa ou nome de item.
+    """
+    if texto is None:
         return texto
-    palavras = texto.strip().split()
-    palavras_capitalizadas = []
-    for palavra in palavras:
-        if len(palavra) > 1:
-            palavras_capitalizadas.append(palavra[0].upper() + palavra[1:].lower())
-        else:
-            palavras_capitalizadas.append(palavra.upper())
-    return " ".join(palavras_capitalizadas)
+    tokens = str(texto).strip().split()
+    minusculas = {'da', 'de', 'do', 'das', 'dos', 'e'}
+    resultado = []
+    for indice, token in enumerate(tokens):
+        if token.isdigit():
+            resultado.append(token)
+            continue
+        partes = re.split(r"([-'])", token.lower())
+        novo = ''.join(
+            parte if parte in ('-', "'") else
+            (parte if indice > 0 and parte in minusculas else parte[:1].upper() + parte[1:])
+            for parte in partes
+        )
+        resultado.append(novo)
+    return ' '.join(resultado)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: normalizar_texto
@@ -2263,14 +2349,15 @@ armas_print_pendente = {}
 # ║ Embeds nativos do Discord; sem imagens geradas e sem alterar IDs de botões     ║
 # ════════════════════════════════════════════════════════════════════════════════
 class VDRNext:
-    VERDE = 0x13A87B
+    VERDE = 0x18A96B
+    ROYAL = 0xD6A43C
     AZUL = 0x497DDA
     OURO = 0xD6A43C
     VERMELHO = 0xC94C50
     ROXO = 0x8F62D8
     LARANJA = 0xD98B40
     CINZA = 0x74818F
-    DIVISOR = '──────────────────────────'
+    DIVISOR = '─────────────'
 
     @staticmethod
     def cor(nome):
@@ -2289,26 +2376,49 @@ class VDRNext:
             return VDRNext.ROXO
         if any(k in nome for k in ('live', 'twitch', 'kick')):
             return VDRNext.ROXO
-        return VDRNext.VERDE
+        return VDRNext.ROYAL
 
+
+class NextRoyalEmbed(discord.Embed):
+    """Embed Discord nativo, com campos legados visualmente mais discretos."""
+    def add_field(self, *, name, value, inline=True):
+        nome = str(name or '')
+        valor = str(value if value is not None else '')
+        # Não remove campo: preserva ordem e posições esperadas nos fluxos.
+        if re.fullmatch(r'[\s━═▬─_\-]{8,}', nome):
+            nome = '▫️'
+            if not valor.strip():
+                valor = '​'
+        if not valor:
+            valor = '​'
+        return super().add_field(name=nome, value=valor, inline=inline)
 
 def vdr_next_embed(*args, **kwargs):
-    """Fábrica de embeds compatível com a API do discord.Embed.
+    """NEXT ROYAL: fábrica única de todos os 216+ embeds, sem romper estruturas.
 
-    Mantém todos os campos, cores informadas, imagens, URLs e rodapés existentes.
-    Atribui identidade discreta apenas quando o autor/rodapé não foi definido.
+    Não toca em valores numéricos, IDs, menções, campos, imagens ou anexos.
+    Cores explícitas e estados de erro/sucesso preservados.
     """
-    embed = discord.Embed(*args, **kwargs)
+    descricao = kwargs.get('description')
+    if isinstance(descricao, str):
+        # Evita linhas gigantes do painel antigo sem remover nenhum dado textual.
+        for divisor in ('▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬',
+                         '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
+                         '═══════════════════════════════════'):
+            descricao = descricao.replace('**' + divisor + '**', '')
+            descricao = descricao.replace(divisor, '')
+        descricao = re.sub(r'\n{4,}', '\n\n', descricao)
+        kwargs['description'] = descricao.strip()
+    embed = NextRoyalEmbed(*args, **kwargs)
     if embed.colour is None:
-        embed.colour = VDRNext.cor(embed.title)
+        embed.colour = VDRNext.cor((embed.title or '') + ' ' + (embed.description or '')[:80])
     if not embed.title and not embed.description:
         return embed
-    # Quando um bloco já define seu próprio autor/rodapé, ele permanece soberano.
+    avatar = bot.user.display_avatar.url if bot.user else None
     if not embed.author:
-        avatar = bot.user.display_avatar.url if bot.user else None
-        embed.set_author(name='🛡️ VDR 442  •  NEXT', icon_url=avatar)
+        embed.set_author(name='👑 VIDA RASA 442  •  NEXT ROYAL', icon_url=avatar)
     if not embed.footer:
-        embed.set_footer(text='VDR442 NEXT  •  Central de gerenciamento')
+        embed.set_footer(text='VIDA RASA 442  •  SISTEMA OFICIAL')
     return embed
 
 
@@ -2324,11 +2434,11 @@ def vdr_next_painel(embed, sistema, cor=None):
         cor = VDRNext.cor(sistema)
     embed.colour = cor
     avatar = bot.user.display_avatar.url if bot.user else None
-    embed.set_author(name=f'🛡️ VDR 442  •  {str(sistema).upper()[:70]}', icon_url=avatar)
+    embed.set_author(name=f'👑 VIDA RASA 442  •  {str(sistema).upper()[:65]}', icon_url=avatar)
     # Nunca sobrescrever rodapés usados para recuperar identificadores.
     rodape = (embed.footer.text or '') if embed.footer else ''
     if not rodape or ('PATCH 009' in rodape and 'V8.9.0' in rodape):
-        embed.set_footer(text=f'VDR442 NEXT  •  {VERSAO_BOT}')
+        embed.set_footer(text=f'VIDA RASA 442  •  NEXT ROYAL  •  {VERSAO_BOT}')
     return embed
 
 
@@ -2450,15 +2560,15 @@ def embed_padrao(
     )
     avatar = bot.user.display_avatar.url if bot.user else None
     area = f'  •  {autor}' if autor else ''
-    embed.set_author(name=f'🛡️ VDR 442  •  NEXT{area}'[:256], icon_url=avatar)
+    embed.set_author(name=f'👑 VIDA RASA 442  •  NEXT ROYAL{area}'[:256], icon_url=avatar)
     if thumbnail_bot and avatar:
         embed.set_thumbnail(url=avatar)
     if footer:
-        embed.set_footer(text=f'VDR442 NEXT  •  {footer}', icon_url=avatar)
+        embed.set_footer(text=f'VIDA RASA 442  •  {footer}', icon_url=avatar)
     elif timestamp:
-        embed.set_footer(text=f'VDR442 NEXT  •  {agora().strftime("%d/%m/%Y às %H:%M")}', icon_url=avatar)
+        embed.set_footer(text=f'VIDA RASA 442  •  {agora().strftime("%d/%m/%Y às %H:%M")}', icon_url=avatar)
     else:
-        embed.set_footer(text=f'VDR442 NEXT  •  {VERSAO_BOT}', icon_url=avatar)
+        embed.set_footer(text=f'VIDA RASA 442  •  NEXT ROYAL  •  {VERSAO_BOT}', icon_url=avatar)
     return embed
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -2469,7 +2579,7 @@ def embed_padrao(
 # ────────────────────────────────────────────────────────────────────────────────
 def adicionar_separador(embed: discord.Embed, texto: str = ""):
     embed.add_field(
-        name=EmojisUX.DIVISOR,
+        name="▫️",
         value=texto if texto else "\u200b",
         inline=False
     )
@@ -2811,7 +2921,7 @@ class RegistroIndicacaoModal(discord.ui.Modal, title="📝 Registro de Indicaç�
                 await conn.execute("""
                     INSERT INTO indicacoes (user_id, nome_completo, data_nascimento, discord_id, steam_hex)
                     VALUES ($1, $2, $3, $4, $5)
-                """, str(interaction.user.id), self.nome.value, self.data_nasc.value, str(interaction.user.id), self.steam_hex.value)
+                """, str(interaction.user.id), capitalizar_nome(self.nome.value), self.data_nasc.value, str(interaction.user.id), self.steam_hex.value)
 
         canal_hist = interaction.guild.get_channel(CANAL_HISTORICO_INDICACAO_ID)
         if canal_hist:
@@ -2820,7 +2930,7 @@ class RegistroIndicacaoModal(discord.ui.Modal, title="📝 Registro de Indicaç�
                 description=(
                     f"# 🆕 NOVO REGISTRO DE INDICAÇÃO\n"
                     f"**▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬**\n\n"
-                    f"> 👤 **NOME COMPLETO:** `{self.nome.value}`\n"
+                    f"> 👤 **NOME COMPLETO:** `{capitalizar_nome(self.nome.value)}`\n"
                     f"> 📅 **DATA DE NASCIMENTO:** `{self.data_nasc.value}`\n"
                     f"> 🆔 **DISCORD ID:** `{interaction.user.id}` (@{interaction.user.name})\n"
                     f"> 🎮 **STEAMHEX:** `{self.steam_hex.value}`\n\n"
@@ -3184,43 +3294,52 @@ async def enviar_painel_registro_indicacao():
 # FUNÇÃO: enviar_painel_registro
 # ────────────────────────────────────────────────────────────────────────────────
 async def enviar_painel_registro():
+    """Entrada NEXT ROYAL; preserva RegistroView e ID do painel."""
     canal = bot.get_channel(CANAL_REGISTRO_ID)
     if not canal:
-        logger.error("❌ Canal registro não encontrado")
+        logger.error('❌ Canal de registro não encontrado')
         return
 
     embed = vdr_next_embed(
-        title="",
+        title='👑 PORTAL DE RECRUTAMENTO',
         description=(
-            "# 🛡️ REGISTRO VDR 442\n"
-            "**▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬**\n\n"
-            "> 🛡️ **SISTEMA:** `ADMISSÃO`\n"
-            "> 📌 **STATUS:** `🟢 ABERTO`\n"
-            "> 👤 **ACESSO:** `NOVOS MEMBROS`\n\n"
-            "**▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬**\n\n"
-            "### 👋 BEM-VINDO À VIDA RASA\n"
-            "> Ao se registrar, você se tornará um **AGREGADO**.\n"
-            "> ✅ Terá acesso a todas as áreas da facção.\n"
-            "> ✅ Participará de metas semanais e ações.\n"
-            "> ⚠️ O não cumprimento das metas gerará dívida.\n\n"
-            "**▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬**\n\n"
-            "### 📋 COMO FUNCIONA\n"
-            "```yaml\n"
-            "1️⃣ Clique em 'Fazer Registro'.\n"
-            "2️⃣ Preencha seus dados (Passaporte, Nome, etc).\n"
-            "3️⃣ Aguarde a aprovação da gerência.\n"
-            "```\n"
+            '**VIDA RASA 442  •  SISTEMA OFICIAL**\n'
+            'Sua jornada começa aqui. Faça seu cadastro e aguarde a aprovação da gerência.\n\n'
+            '🟢 **INSCRIÇÕES ABERTAS**  ·  Acesso a novos integrantes'
         ),
-        color=0xC0392B, # Vermelho Sangue
-        timestamp=agora()
+        color=VDRNext.ROYAL,
+        timestamp=agora(),
     )
-    embed.set_author(name="🕴️ VDR 442 • RECEPÇÃO", icon_url=bot.user.display_avatar.url if bot.user else None)
-    embed.set_thumbnail(url=bot.user.display_avatar.url if bot.user else None)
-    embed.set_footer(text=f"🛡️ VDR 442 • Sistema de Registro • {agora().strftime('%d/%m/%Y')}", icon_url=bot.user.display_avatar.url if bot.user else None)
+    embed.add_field(
+        name='🛡️ COMO FUNCIONA',
+        value=('**01**  Clique em **Fazer Registro**.\n'
+               '**02**  Informe passaporte, nome RP e os demais dados.\n'
+               '**03**  Aguarde a avaliação da gerência.'),
+        inline=False,
+    )
+    embed.add_field(
+        name='👤 CARGO INICIAL', value='**AGREGADO**', inline=True
+    )
+    embed.add_field(
+        name='✅ APROVAÇÃO', value='**GERÊNCIA**', inline=True
+    )
+    embed.add_field(
+        name='⚔️ PARTICIPAÇÃO',
+        value='Acesso às áreas autorizadas, metas semanais e ações.', inline=False
+    )
+    embed.add_field(
+        name='⚠️ COMPROMISSOS',
+        value='O descumprimento das metas poderá gerar dívidas conforme as regras da facção.',
+        inline=False
+    )
+    avatar = bot.user.display_avatar.url if bot.user else None
+    embed.set_author(name='👑 VIDA RASA 442  •  RECEPÇÃO', icon_url=avatar)
+    if avatar:
+        embed.set_thumbnail(url=avatar)
+    embed.set_footer(text='VIDA RASA 442  •  ADMISSÃO OFICIAL', icon_url=avatar)
+    await enviar_ou_atualizar_painel('painel_registro', CANAL_REGISTRO_ID, embed, RegistroView())
+    logger.info('✅ Painel de registro NEXT ROYAL atualizado')
 
-    view = RegistroView()
-    await enviar_ou_atualizar_painel("painel_registro", CANAL_REGISTRO_ID, embed, view)
-    logger.info("✅ Painel de registro criado")
 
 # ════════════════════════════════════════════════════════════════════════════════
 # ║  FIM DO BLOCO 04                                                            ║
@@ -4746,13 +4865,13 @@ class AusenciaModal(discord.ui.Modal, title="📝 Solicitar Ausência"):
                     description=f"{interaction.user.mention} solicitou ausência de **{dias_ausencia} dias**!",
                     color=0xe74c3c
                 )
-                embed_alerta.add_field(name="👤 Nome", value=self.nome.value, inline=True)
+                embed_alerta.add_field(name="👤 Nome", value=capitalizar_nome(self.nome.value), inline=True)
                 embed_alerta.add_field(name="📅 Período", value=f"{self.data_inicio.value} a {self.data_fim.value}", inline=True)
                 embed_alerta.add_field(name="📝 Motivo", value=self.motivo.value[:100], inline=False)
                 embed_alerta.add_field(name="⚠️ Ação necessária", value="Este membro deve ser **removido do tablet** durante o período de ausência.", inline=False)
                 embed_alerta.set_footer(text="Gerência, tomem as providências necessárias.")
                 await canal_gerencia.send(embed=embed_alerta)
-        await salvar_ausencia_db(interaction.user.id, self.nome.value, self.motivo.value, data_inicio_naive, data_fim_naive)
+        await salvar_ausencia_db(interaction.user.id, capitalizar_nome(self.nome.value), self.motivo.value.strip().upper(), data_inicio_naive, data_fim_naive)
         cargo = interaction.guild.get_role(CARGO_AUSENTE_ID)
         if cargo:
             await interaction.user.add_roles(cargo)
@@ -4767,7 +4886,7 @@ class AusenciaModal(discord.ui.Modal, title="📝 Solicitar Ausência"):
             embed_ausencia.set_thumbnail(url=interaction.user.display_avatar.url if interaction.user.display_avatar else None)
             embed_ausencia.set_author(name="🛡 Vida Rasa 442 • Sistema de Ausência", icon_url=bot.user.display_avatar.url if bot.user else None)
             embed_ausencia.add_field(name="━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", value="", inline=False)
-            embed_ausencia.add_field(name="👤 NOME", value=f"```yaml\n{self.nome.value}\n```", inline=True)
+            embed_ausencia.add_field(name="👤 NOME", value=f"```yaml\n{capitalizar_nome(self.nome.value)}\n```", inline=True)
             embed_ausencia.add_field(name="⏳ TOTAL DE DIAS", value=f"```yaml\n{dias_ausencia} dia(s)\n```", inline=True)
             embed_ausencia.add_field(name="━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", value="", inline=False)
             embed_ausencia.add_field(name="📅 PERÍODO", value=f"```yaml\n{self.data_inicio.value} a {self.data_fim.value}\n```", inline=False)
@@ -7594,7 +7713,7 @@ async def criar_embed_bau_unificado():
     armas = [(str(item), int(qtd or 0)) for item, qtd in estoque.items()
              if (qtd or 0) > 0 and is_arma(str(item))]
     embed = vdr_next_embed(
-        title='📦  CONTROLE DE BAÚ  •  VDR NEXT',
+        title='📦 CONTROLE DE BAÚ  •  NEXT ROYAL',
         description=(
             '🟢 **ESTOQUE OPERACIONAL**  ·  Acesso aos membros\n'
             'Entradas, saídas e reconhecimento inteligente de itens.\n\n'
@@ -10366,7 +10485,7 @@ async def enviar_painel_acoes(guild):
     qtd_heli = sum(feitas.get(a,0) for a in helicrash['acoes'])
 
     embed = vdr_next_embed(
-        title='⚔️  CENTRAL DE AÇÕES  •  VDR NEXT',
+        title='⚔️ CENTRAL DE AÇÕES  •  NEXT ROYAL',
         description=(
             '🟢 **CENTRAL TÁTICA ATIVA**  ·  Todos os membros\n'
             '⏱️ **Cooldown:** 60 minutos por ação (Helicrash mantém sua regra).\n'
@@ -12578,7 +12697,7 @@ async def enviar_painel_transferencias_v840():
         logger.error('❌ Canal de transferências não encontrado: %s', CANAL_TRANSFERENCIAS_ID)
         return False
     embed = vdr_next_embed(
-        title='🏦  CENTRAL DE TRANSFERÊNCIAS  •  VDR NEXT',
+        title='🏦 CENTRAL DE TRANSFERÊNCIAS  •  NEXT ROYAL',
         description=(
             '🟢 **SISTEMA DE REPASSES ATIVO**\n'
             'Reúna valores recebidos de um ou vários pedidos em uma transferência.\n\n'
@@ -15472,7 +15591,7 @@ async def enviar_painel_vendas():
         return
     estoque = await carregar_estoque()
     embed = vdr_next_embed(
-        title='🛒  CENTRAL DE VENDAS  •  VDR NEXT',
+        title='🛒 CENTRAL DE VENDAS  •  NEXT ROYAL',
         description=(
             '🟢 **COMERCIAL OPERACIONAL**  ·  Encomendas e entregas\n'
             'Gerencie o ciclo completo: **pedido → entrega → pagamento → finalização**.\n'
@@ -27791,9 +27910,9 @@ async def salvar_grupo_db(grupo_id, nome_org, lider_nome, lider_telefone, braco_
         async with pool.acquire() as conn:
             existente = await conn.fetchval("SELECT grupo_id FROM grupos WHERE grupo_id = $1", grupo_id)
             if existente:
-                await conn.execute("UPDATE grupos SET nome_org = $2, lider_nome = $3, lider_telefone = $4, braco_nome = $5, braco_telefone = $6, produto = $7, tipo_org = $8, observacoes = $9, data_atualizacao = NOW(), ativo = true WHERE grupo_id = $1", grupo_id, nome_org.upper(), lider_nome.upper(), lider_telefone.upper(), braco_nome.upper() if braco_nome else None, braco_telefone.upper() if braco_telefone else None, produto.upper(), tipo_org, observacoes.upper() if observacoes else "")
+                await conn.execute("UPDATE grupos SET nome_org = $2, lider_nome = $3, lider_telefone = $4, braco_nome = $5, braco_telefone = $6, produto = $7, tipo_org = $8, observacoes = $9, data_atualizacao = NOW(), ativo = true WHERE grupo_id = $1", grupo_id, nome_org.upper(), capitalizar_nome(lider_nome), lider_telefone.upper(), capitalizar_nome(braco_nome) if braco_nome else None, braco_telefone.upper() if braco_telefone else None, produto.upper(), tipo_org, observacoes.upper() if observacoes else "")
             else:
-                await conn.execute("INSERT INTO grupos (grupo_id, nome_org, lider_nome, lider_telefone, braco_nome, braco_telefone, produto, tipo_org, observacoes, data_criacao, ativo) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true)", grupo_id, nome_org.upper(), lider_nome.upper(), lider_telefone.upper(), braco_nome.upper() if braco_nome else None, braco_telefone.upper() if braco_telefone else None, produto.upper(), tipo_org, observacoes.upper() if observacoes else "", agora_db())
+                await conn.execute("INSERT INTO grupos (grupo_id, nome_org, lider_nome, lider_telefone, braco_nome, braco_telefone, produto, tipo_org, observacoes, data_criacao, ativo) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true)", grupo_id, nome_org.upper(), capitalizar_nome(lider_nome), lider_telefone.upper(), capitalizar_nome(braco_nome) if braco_nome else None, braco_telefone.upper() if braco_telefone else None, produto.upper(), tipo_org, observacoes.upper() if observacoes else "", agora_db())
             logger.info(f"✅ Grupo {nome_org} salvo com sucesso! ID: {grupo_id}")
             return True
     except Exception as e:
@@ -27847,7 +27966,7 @@ async def atualizar_grupo_db(grupo_id, nome_org, lider_nome, lider_telefone, bra
     try:
         async with pool.acquire() as conn:
             query = "UPDATE grupos SET nome_org = $2, lider_nome = $3, lider_telefone = $4, braco_nome = $5, braco_telefone = $6, produto = $7, data_atualizacao = $8"
-            params = [grupo_id, nome_org.upper(), lider_nome.upper(), lider_telefone.upper(), braco_nome.upper() if braco_nome else None, braco_telefone.upper() if braco_telefone else None, produto.upper(), agora_db()]
+            params = [grupo_id, nome_org.upper(), capitalizar_nome(lider_nome), lider_telefone.upper(), capitalizar_nome(braco_nome) if braco_nome else None, braco_telefone.upper() if braco_telefone else None, produto.upper(), agora_db()]
             if tipo_org is not None:
                 query += ", tipo_org = $9"
                 params.append(tipo_org)
@@ -28576,7 +28695,7 @@ class RegistrarGrupoModal(discord.ui.Modal, title="📋 REGISTRAR NOVO GRUPO"):
         import time
         grupo_id = f"GRUPO_{int(time.time())}_{interaction.user.id}"
         logger.info(f"📝 Salvando grupo: {self.nome_org.value.strip().upper()}")
-        sucesso = await salvar_grupo_db(grupo_id, self.nome_org.value.strip().upper(), lider_nome.upper(), lider_telefone.upper(), braco_nome.upper() if braco_nome else None, braco_telefone.upper() if braco_telefone else None, self.produto.value.strip().upper(), tipo_org, "")
+        sucesso = await salvar_grupo_db(grupo_id, self.nome_org.value.strip().upper(), capitalizar_nome(lider_nome), lider_telefone.upper(), capitalizar_nome(braco_nome) if braco_nome else None, braco_telefone.upper() if braco_telefone else None, self.produto.value.strip().upper(), tipo_org, "")
         if sucesso:
             try:
                 await registrar_auditoria(
@@ -28622,12 +28741,12 @@ class EditarGrupoModal(discord.ui.Modal, title="✏️ EDITAR GRUPO"):
         self.grupo_id = grupo_id
         self.dados_originais = dict(dados)
         self.nome_org = discord.ui.TextInput(label="🏷️ NOME DA ORGANIZAÇÃO", default=dados.get('nome_org', '').upper(), required=True, max_length=50)
-        lider_texto = f"{dados.get('lider_nome', '').upper()} - {dados.get('lider_telefone', '').upper()}"
+        lider_texto = f"{capitalizar_nome(dados.get('lider_nome', ''))} - {dados.get('lider_telefone', '').upper()}"
         self.lider = discord.ui.TextInput(label="👤 LÍDER (NOME - TELEFONE)", default=lider_texto, required=True, max_length=100)
         if dados.get('braco_nome') and dados.get('braco_telefone'):
-            braco_default = f"{dados.get('braco_nome', '').upper()} - {dados.get('braco_telefone', '').upper()}"
+            braco_default = f"{capitalizar_nome(dados.get('braco_nome', ''))} - {dados.get('braco_telefone', '').upper()}"
         elif dados.get('braco_nome'):
-            braco_default = dados.get('braco_nome', '').upper()
+            braco_default = capitalizar_nome(dados.get('braco_nome', ''))
         else:
             braco_default = ""
         self.braco = discord.ui.TextInput(label="👤 BRAÇO (NOME - TELEFONE - OPCIONAL)", default=braco_default, required=False, max_length=100)
@@ -28654,7 +28773,7 @@ class EditarGrupoModal(discord.ui.Modal, title="✏️ EDITAR GRUPO"):
             braco_nome = braco_parts[0] if braco_parts else self.braco.value
             braco_telefone = braco_parts[1] if len(braco_parts) > 1 else "NÃO INFORMADO"
         tipo_org = self.tipo_org.value.strip().upper()
-        await atualizar_grupo_db(self.grupo_id, self.nome_org.value.strip().upper(), lider_nome.upper(), lider_telefone.upper(), braco_nome.upper() if braco_nome else None, braco_telefone.upper() if braco_telefone else None, self.produto.value.strip().upper(), tipo_org, "")
+        await atualizar_grupo_db(self.grupo_id, self.nome_org.value.strip().upper(), capitalizar_nome(lider_nome), lider_telefone.upper(), capitalizar_nome(braco_nome) if braco_nome else None, braco_telefone.upper() if braco_telefone else None, self.produto.value.strip().upper(), tipo_org, "")
 
         try:
             await registrar_auditoria(
@@ -31986,6 +32105,308 @@ async def mover_painel_para_final(nome, canal, mensagem_id_antiga):
 # VARIÁVEL GLOBAL: avisos_painel
 # ────────────────────────────────────────────────────────────────────────────────
 avisos_painel = set()
+
+# ════════════════════════════════════════════════════════════════════════════════
+# PATCH 023 — NEXT ROYAL / CENTRAL ADMINISTRATIVA SEMI-DINÂMICA
+# ════════════════════════════════════════════════════════════════════════════════
+
+def next_royal_admin_autorizado(interaction):
+    membro = interaction.user
+    if not isinstance(membro, discord.Member):
+        return False
+    if membro.guild_permissions.administrator:
+        return True
+    permissoes = {CARGO_01_ID, CARGO_02_ID, CARGO_03_ID,
+                  CARGO_GERENTE_ID, CARGO_GERENTE_MECANICA_ID,
+                  CARGO_GERENTE_GERAL_ID}
+    return bool(permissoes.intersection(cargo.id for cargo in membro.roles))
+
+
+def next_royal_limpar_prefixo_canal(nome):
+    """Retira somente prefixo de emoji e separador, sem mexer no slug."""
+    nome = str(nome or '').strip()
+    if '・' in nome:
+        esquerda, direita = nome.split('・', 1)
+        if direita.strip() and len(esquerda) <= 8:
+            return direita.strip()
+    partes = nome.split(' ', 1)
+    if len(partes) == 2 and not any(c.isalnum() for c in partes[0]):
+        return partes[1].lstrip('・- ').strip()
+    return nome
+
+
+async def next_royal_sincronizar_canais(solicitante=None):
+    """Renomeia só canais por IDs conhecidos; nunca substitui o slug personalizado.
+
+    A sincronização automática pode ser feita uma vez; futuras alterações manuais
+    no nome do canal não são desfeitas por reinício/deploy.
+    """
+    guild = bot.get_guild(GUILD_ID)
+    if not guild:
+        return {'alterados': 0, 'sem_acesso': 0, 'ignorados': 1}
+    alterados = 0
+    sem_acesso = 0
+    ignorados = 0
+    vistos = set()
+    for canal_id, nome_alvo in CANAIS_NEXT_ROYAL_CONFIRMADOS.items():
+        canal = guild.get_channel(int(canal_id))
+        if canal is None:
+            ignorados += 1
+            continue
+        vistos.add(int(canal_id))
+        slug = next_royal_limpar_prefixo_canal(canal.name)
+        slug_desejado = next_royal_limpar_prefixo_canal(nome_alvo)
+        def slug_normalizado(valor):
+            valor = unicodedata.normalize('NFKD', valor).encode('ascii', 'ignore').decode('ascii')
+            return re.sub(r'[^a-z0-9]+', '-', valor.casefold()).strip('-')
+        if slug_normalizado(slug) != slug_normalizado(slug_desejado):
+            ignorados += 1  # nome personalizado: não reescrever
+            continue
+        if canal.name == nome_alvo:
+            continue
+        try:
+            await canal.edit(name=nome_alvo, reason='VDR NEXT ROYAL: padronização autorizada de emojis')
+            alterados += 1
+            await asyncio.sleep(0.7)
+        except (discord.Forbidden, discord.HTTPException):
+            sem_acesso += 1
+    for canal_id, emoji in CANAIS_NEXT_ROYAL_ICONS.items():
+        if int(canal_id) in vistos:
+            continue
+        canal = guild.get_channel(int(canal_id))
+        if canal is None:
+            ignorados += 1
+            continue
+        slug = next_royal_limpar_prefixo_canal(canal.name)
+        # ID conhecido: corrigir também o emoji antigo que não representa a sala.
+        # O nome-base personalizado permanece inalterado e o patch só roda uma vez.
+        if not slug:
+            continue
+        novo_nome = f'{emoji}・{slug}'
+        if novo_nome == canal.name:
+            continue
+        if len(novo_nome) > 100:
+            ignorados += 1
+            continue
+        try:
+            await canal.edit(name=novo_nome, reason='VDR NEXT ROYAL: emoji para canal já identificado')
+            alterados += 1
+            await asyncio.sleep(0.7)
+        except (discord.Forbidden, discord.HTTPException):
+            sem_acesso += 1
+    logger.info('👑 PATCH 023 canais: %s alterados, %s sem permissão, %s ignorados',
+                alterados, sem_acesso, ignorados)
+    return {'alterados': alterados, 'sem_acesso': sem_acesso, 'ignorados': ignorados}
+
+
+async def next_royal_estado_sistemas():
+    """Estado semi-dinâmico: fatos verificáveis, nunca status falso."""
+    guild = bot.get_guild(GUILD_ID)
+    banco = False
+    try:
+        pool = get_db()
+        if pool and not pool._closed:
+            async with pool.acquire() as conn:
+                banco = (await asyncio.wait_for(conn.fetchval('SELECT 1'), timeout=4)) == 1
+    except Exception as erro:
+        logger.warning('Central Administrativa: PostgreSQL não respondeu: %s', erro)
+    def canal_valido(canal_id):
+        return bool(guild and guild.get_channel(int(canal_id)))
+    checagens = [
+        ('💳 FINANCEIRO', banco and canal_valido(CANAL_RELATORIO_FINANCEIRO_ID)),
+        ('🛒 VENDAS', banco and canal_valido(CANAL_VENDAS_ID)),
+        ('🏦 TRANSFERÊNCIAS', banco and canal_valido(CANAL_TRANSFERENCIAS_ID)),
+        ('📦 BAÚ', banco and canal_valido(CANAL_BAU_MEMBROS_ID)),
+        ('🏭 PRODUÇÃO', banco and canal_valido(CANAL_GERENCIAMENTO_PRODUCAO_ID)),
+        ('🎯 METAS', banco and canal_valido(CANAL_RELATORIO_METAS_ID)),
+        ('⚔️ AÇÕES', banco and canal_valido(CANAL_ESCALACOES_ID)),
+        ('📡 LIVES', canal_valido(CANAL_CADASTRO_LIVE_ID)),
+        ('📋 REGISTRO', canal_valido(CANAL_REGISTRO_ID)),
+        ('🔎 AUDITORIA', banco and canal_valido(CANAL_AUDITORIA_ID)),
+    ]
+    # Status de canais verificados não garante a saúde funcional interna.
+    vistas = len(bot.persistent_views) if hasattr(bot, 'persistent_views') else None
+    tarefas = 0
+    tarefas_ativas = 0
+    for nome in ('verificar_lives', 'verificar_ausencias_expiradas',
+                 'verificar_avisos_meta', 'relatorio_semanal_polvoras',
+                 'verificar_parcelas_diario'):
+        tarefa = globals().get(nome)
+        if tarefa is not None and hasattr(tarefa, 'is_running'):
+            tarefas += 1
+            if tarefa.is_running():
+                tarefas_ativas += 1
+    return {'guild': bool(guild), 'banco': banco, 'vistas': vistas,
+            'tarefas': tarefas, 'tarefas_ativas': tarefas_ativas,
+            'checagens': checagens}
+
+
+async def next_royal_embed_admin():
+    estado = await next_royal_estado_sistemas()
+    operacoes = sum(1 for _, ok in estado['checagens'] if ok)
+    total = len(estado['checagens'])
+    embed = vdr_next_embed(
+        title='🛠️ CENTRAL ADMINISTRATIVA',
+        description=(
+            '**👑 VIDA RASA 442  •  NEXT ROYAL**\n'
+            'Configurações, diagnóstico e manutenção dos sistemas.\n\n'
+            f'**📡 VERIFICAÇÃO:** {operacoes}/{total} módulos com banco/canal acessíveis.\n'
+            'Os indicadores mostram infraestrutura verificada, não comprovam cada operação.'
+        ),
+        color=VDRNext.ROYAL,
+        timestamp=agora(),
+    )
+    def estado_texto(ok):
+        return '🟢 Disponível' if ok else '🟠 Atenção / não verificado'
+    for nome, ok in estado['checagens']:
+        embed.add_field(name=nome, value=estado_texto(ok), inline=True)
+    embed.add_field(name='🗄️ BANCO DE DADOS',
+                    value='🟢 Conectado' if estado['banco'] else '🔴 Indisponível', inline=True)
+    embed.add_field(name='🔘 BOTÕES PERSISTENTES',
+                    value=(f"{estado['vistas']} Views registradas" if estado['vistas'] is not None
+                           else 'Não verificado'), inline=True)
+    embed.add_field(name='⏱️ TAREFAS MONITORADAS',
+                    value=f"{estado['tarefas_ativas']}/{estado['tarefas']} em execução"
+                          if estado['tarefas'] else 'Não verificado', inline=True)
+    avatar = bot.user.display_avatar.url if bot.user else None
+    embed.set_author(name='👑 VDR442  •  ADMINISTRAÇÃO', icon_url=avatar)
+    if avatar:
+        embed.set_thumbnail(url=avatar)
+    embed.set_footer(text=f'VDR442 NEXT ROYAL  •  {VERSAO_BOT}  •  DADOS REAIS', icon_url=avatar)
+    return embed
+
+
+class NextRoyalAdminView(discord.ui.View):
+    """Controles visíveis, persistentes e exclusivos de liderança/gerência."""
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    async def interaction_check(self, interaction: discord.Interaction):
+        if next_royal_admin_autorizado(interaction):
+            return True
+        await interaction.response.send_message(
+            '🔒 Central exclusiva da liderança e gerência.', ephemeral=True)
+        return False
+
+    @discord.ui.button(label='Configurações', emoji='⚙️', style=discord.ButtonStyle.primary,
+                       custom_id='vdrnextroyal023_config', row=0)
+    async def configuracoes(self, interaction: discord.Interaction, button):
+        await interaction.response.send_message(
+            '👑 **CONFIGURAÇÕES VDR442**\n'
+            'Os valores de cada sistema continuam nos respectivos painéis e controles.\n'
+            'Esta central não altera permissões, metas ou preços sem o fluxo existente.',
+            ephemeral=True)
+
+    @discord.ui.button(label='Diagnóstico', emoji='🔍', style=discord.ButtonStyle.secondary,
+                       custom_id='vdrnextroyal023_diagnostico', row=0)
+    async def diagnostico(self, interaction: discord.Interaction, button):
+        await interaction.response.defer(ephemeral=True)
+        estado = await next_royal_estado_sistemas()
+        linhas = ['🗄️ **PostgreSQL:** ' + ('Conectado' if estado['banco'] else 'Indisponível'),
+                  '🔘 **Views:** ' + (str(estado['vistas']) if estado['vistas'] is not None else 'Não verificado'),
+                  f"⏱️ **Tarefas:** {estado['tarefas_ativas']}/{estado['tarefas']} ativas"]
+        linhas.extend(f"{nome}: {'🟢' if ok else '🟠'}" for nome, ok in estado['checagens'])
+        await interaction.followup.send('\n'.join(linhas)[:1900], ephemeral=True)
+
+    @discord.ui.button(label='Atualizar', emoji='🔄', style=discord.ButtonStyle.success,
+                       custom_id='vdrnextroyal023_atualizar', row=0)
+    async def atualizar(self, interaction: discord.Interaction, button):
+        await interaction.response.defer(ephemeral=True)
+        try:
+            await interaction.message.edit(embed=await next_royal_embed_admin(), view=self)
+            await interaction.followup.send('✅ Indicadores atualizados com as verificações atuais.', ephemeral=True)
+        except Exception:
+            logger.exception('Central Administrativa: falha ao atualizar painel')
+            await interaction.followup.send('❌ Não foi possível atualizar o painel.', ephemeral=True)
+
+    @discord.ui.button(label='Restaurar Botões', emoji='🧰', style=discord.ButtonStyle.secondary,
+                       custom_id='vdrnextroyal023_restaurar', row=1)
+    async def restaurar(self, interaction: discord.Interaction, button):
+        await interaction.response.defer(ephemeral=True)
+        try:
+            await BotaoPersistente.restaurar_botoes()
+            await restaurar_botoes_vendas()
+            await restaurar_transferencias_finalizadas()
+            await restaurar_central_transferencias_v840()
+            await restaurar_acoes()
+            await restaurar_botoes_metas()
+            await interaction.followup.send('✅ Rotinas de restauração executadas. Confira os logs para falhas individuais.', ephemeral=True)
+        except Exception as erro:
+            logger.exception('Central Administrativa: restauração')
+            await interaction.followup.send(f'⚠️ Restauração interrompida: {type(erro).__name__}. Consulte os logs.', ephemeral=True)
+
+    @discord.ui.button(label='Sincronizar Canais', emoji='🏷️', style=discord.ButtonStyle.secondary,
+                       custom_id='vdrnextroyal023_canais', row=1)
+    async def canais(self, interaction: discord.Interaction, button):
+        if not (interaction.user.guild_permissions.administrator or
+                any(r.id == CARGO_01_ID for r in interaction.user.roles)):
+            await interaction.response.send_message('🔒 Sincronização permitida somente para 01 ou administradores.', ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True)
+        retorno = await next_royal_sincronizar_canais(interaction.user)
+        await interaction.followup.send(
+            f"🏷️ Canais: {retorno['alterados']} ajustados, "
+            f"{retorno['sem_acesso']} sem permissão e {retorno['ignorados']} preservados/não encontrados.",
+            ephemeral=True)
+
+    @discord.ui.button(label='Todos os Sistemas', emoji='📁', style=discord.ButtonStyle.primary,
+                       custom_id='vdrnextroyal023_sistemas', row=1)
+    async def sistemas(self, interaction: discord.Interaction, button):
+        await interaction.response.defer(ephemeral=True)
+        estado = await next_royal_estado_sistemas()
+        linhas = [f"{nome}: {'🟢 Disponível' if ok else '🟠 Atenção'}"
+                  for nome, ok in estado['checagens']]
+        await interaction.followup.send('**📁 MÓDULOS DO VDR442**\n' + '\n'.join(linhas), ephemeral=True)
+
+
+async def next_royal_enviar_painel_admin():
+    """Atualiza a mensagem do mesmo painel, sem duplicar cards no canal."""
+    await enviar_ou_atualizar_painel('next_royal_central_administrativa',
+                                    CANAL_CENTRAL_ADMINISTRATIVA_ID,
+                                    await next_royal_embed_admin(), NextRoyalAdminView())
+
+
+@tasks.loop(minutes=5)
+async def next_royal_admin_atualizacao_periodica():
+    """Atualiza o mesmo card somente quando o estado da infraestrutura mudar."""
+    try:
+        estado = await next_royal_estado_sistemas()
+        assinatura = (
+            estado['banco'], estado['vistas'], estado['tarefas'],
+            estado['tarefas_ativas'], tuple(estado['checagens'])
+        )
+        if getattr(bot, '_next_royal_estado_admin', None) == assinatura:
+            return
+        await next_royal_enviar_painel_admin()
+        bot._next_royal_estado_admin = assinatura
+    except Exception:
+        logger.exception('PATCH 023: falha na atualização periódica da central')
+
+
+
+async def next_royal_inicializacao():
+    """Um sincronismo inicial de canais, com marcador no banco para não
+    renomear de novo após cada restart. Se falhar, não bloqueia o bot."""
+    try:
+        pool = get_db()
+        if pool:
+            async with pool.acquire() as conn:
+                await conn.execute("""CREATE TABLE IF NOT EXISTS next_royal_ajustes (
+                    chave TEXT PRIMARY KEY, aplicado_em TIMESTAMPTZ DEFAULT NOW())""")
+                primeira = await conn.fetchval(
+                    "INSERT INTO next_royal_ajustes (chave) VALUES ('emojis_patch023') "
+                    'ON CONFLICT (chave) DO NOTHING RETURNING chave')
+            if primeira:
+                await next_royal_sincronizar_canais()
+    except Exception:
+        logger.exception('PATCH 023: erro ao sincronizar canais (não bloqueante)')
+    try:
+        await next_royal_enviar_painel_admin()
+        if not next_royal_admin_atualizacao_periodica.is_running():
+            next_royal_admin_atualizacao_periodica.start()
+    except Exception:
+        logger.exception('PATCH 023: erro ao publicar Central Administrativa')
+
 
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: enviar_ou_atualizar_painel
@@ -36556,6 +36977,10 @@ async def on_ready():
         logger.error(
             f"❌ Erro ao restaurar painéis últimos: {e}"
         )
+
+    # PATCH 023: painel administrativo real e padronização única de canais.
+    # Falhas não impedem nenhum sistema existente de iniciar.
+    await next_royal_inicializacao()
 
     # ────────────────────────────────────────────────────────────────────────────
     # FINALIZAÇÃO DA INICIALIZAÇÃO
