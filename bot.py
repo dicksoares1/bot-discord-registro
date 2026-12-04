@@ -1,5 +1,5 @@
 #════════════════════════════════════════════════════════════════════════════════
-# ║  BOT VDR V8.23.0 — VDR NEXT ROYAL / REFORMA VISUAL E CENTRAL ADMINISTRATIVA                                      ║
+# ║  BOT VDR V8.24.0 — VDR NEXT ROYAL / CENTRAL ADMINISTRATIVA AVANÇADA                                      ║
 # ║  Vida Rasa 442 • Sistema de Gerenciamento                                  ║
 # ════════════════════════════════════════════════════════════════════════════════
 # ║  01. Configurações Globais                                                 ║
@@ -97,8 +97,8 @@ bot = commands.Bot(command_prefix="!", intents=discord.Intents.all())
 # ────────────────────────────────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO, handlers=[logging.StreamHandler(sys.stdout)])
 logger = logging.getLogger('VDR_BOT_V8')
-VERSAO_BOT = 'V8.23.0'  # PATCH 023 — NEXT ROYAL / central administrativa e visual unificado
-PATCH_ATUAL = 'PATCH 023'
+VERSAO_BOT = 'V8.24.0'  # PATCH 024 — NEXT ROYAL / central administrativa avançada
+PATCH_ATUAL = 'PATCH 024'
 
 # ────────────────────────────────────────────────────────────────────────────────
 # 1.2 — TOKENS E VARIÁVEIS DE AMBIENTE
@@ -2402,11 +2402,10 @@ def vdr_next_embed(*args, **kwargs):
     descricao = kwargs.get('description')
     if isinstance(descricao, str):
         # Evita linhas gigantes do painel antigo sem remover nenhum dado textual.
-        for divisor in ('▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬',
-                         '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-                         '═══════════════════════════════════'):
-            descricao = descricao.replace('**' + divisor + '**', '')
-            descricao = descricao.replace(divisor, '')
+        # Uniformiza separadores antigos muito largos, mas nao os remove.
+        # Fica em texto nativo do Discord e preserva os demais dados do embed.
+        descricao = re.sub(r'(?m)^[ \t]*(?:\*\*)?[━═▬─]{12,}(?:\*\*)?[ \t]*$',
+                           '━━━━━━━━━━━━━━━━', descricao)
         descricao = re.sub(r'\n{4,}', '\n\n', descricao)
         kwargs['description'] = descricao.strip()
     embed = NextRoyalEmbed(*args, **kwargs)
@@ -2578,11 +2577,14 @@ def embed_padrao(
 # FUNÇÃO: adicionar_separador
 # ────────────────────────────────────────────────────────────────────────────────
 def adicionar_separador(embed: discord.Embed, texto: str = ""):
-    embed.add_field(
-        name="▫️",
-        value=texto if texto else "\u200b",
-        inline=False
-    )
+    """Separação horizontal realmente visível em embeds tradicionais.
+
+    Mantém um campo independente para não alterar índices dos campos legados.
+    """
+    nome = '───────────────'
+    valor = str(texto).strip() if texto else '\u200b'
+    if len(embed.fields) < 25:
+        embed.add_field(name=nome, value=valor[:1024], inline=False)
     return embed
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -3305,6 +3307,7 @@ async def enviar_painel_registro():
         description=(
             '**VIDA RASA 442  •  SISTEMA OFICIAL**\n'
             'Sua jornada começa aqui. Faça seu cadastro e aguarde a aprovação da gerência.\n\n'
+            '**━━━━━━━━━━━━━━━━━━━━**\n'
             '🟢 **INSCRIÇÕES ABERTAS**  ·  Acesso a novos integrantes'
         ),
         color=VDRNext.ROYAL,
@@ -32241,72 +32244,268 @@ async def next_royal_estado_sistemas():
             'checagens': checagens}
 
 
+# ════════════════════════════════════════════════════════════════════════════════
+# PATCH 024 — CENTRAL NEXT ROYAL / RECURSOS ADMINISTRATIVOS REAIS
+# ════════════════════════════════════════════════════════════════════════════════
+NEXT_ROYAL_MODULOS_INSTALAVEIS = {
+    'REGISTRO': 'enviar_painel_registro',
+    'VENDAS': 'enviar_painel_vendas',
+    'TRANSFERENCIAS': 'enviar_painel_transferencias_v840',
+    'BAU': 'enviar_painel_bau',
+    'METAS': 'enviar_painel_relatorio_metas',
+    'PRODUCAO': 'enviar_painel_gerenciamento_producao',
+    'LIVES': 'enviar_painel_lives',
+    'FINANCEIRO': 'enviar_painel_relatorio_financeiro',
+    'CAIXA': 'enviar_painel_caixa',
+    'EMPRESTIMOS': 'enviar_painel_emprestimos',
+    'AUDITORIA': 'enviar_painel_auditoria',
+    'ACOES': 'enviar_painel_acoes',
+    'CENTRAL': 'next_royal_enviar_painel_admin',
+}
+NEXT_ROYAL_COMANDOS_SEGUROS = (
+    ('STATUS', 'Status geral do bot'),
+    ('DASHBOARD', 'Resumo operacional'),
+    ('ESTOQUE', 'Consulta de estoque'),
+    ('PERFIL', 'Consulta de perfil (com argumento)'),
+    ('CHECAR_BANCO', 'Verificar conexão'),
+    ('AUDITORIA_STATS', 'Estatísticas de auditoria'),
+)
+
+
+def next_royal_chave_modulo(valor):
+    texto = unicodedata.normalize('NFKD', str(valor or '')).encode('ascii', 'ignore').decode('ascii')
+    return re.sub(r'[^A-Z0-9]+', '', texto.upper())
+
+
+async def next_royal_preparar_administracao():
+    """Persistência própria de solicitações; não altera tabelas dos outros blocos."""
+    pool = await get_pool()
+    if not pool:
+        raise RuntimeError('PostgreSQL indisponível')
+    async with pool.acquire() as conn:
+        await conn.execute("""CREATE TABLE IF NOT EXISTS next_royal_solicitacoes (
+            id BIGSERIAL PRIMARY KEY,
+            guild_id BIGINT NOT NULL,
+            autor_id BIGINT NOT NULL,
+            titulo TEXT NOT NULL,
+            especificacao TEXT NOT NULL,
+            estado TEXT NOT NULL DEFAULT 'PENDENTE',
+            criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )""")
+        await conn.execute("""CREATE TABLE IF NOT EXISTS next_royal_historico_admin (
+            id BIGSERIAL PRIMARY KEY,
+            guild_id BIGINT NOT NULL,
+            autor_id BIGINT NOT NULL,
+            acao TEXT NOT NULL,
+            detalhe TEXT NOT NULL,
+            criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )""")
+
+
+async def next_royal_log_admin(interaction, acao, detalhe):
+    """Histórico administrativo da central; falha de log nunca finge sucesso."""
+    await next_royal_preparar_administracao()
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(
+            'INSERT INTO next_royal_historico_admin(guild_id,autor_id,acao,detalhe) '
+            'VALUES($1,$2,$3,$4)',
+            interaction.guild.id, interaction.user.id, str(acao)[:100], str(detalhe)[:1000]
+        )
+
+
 async def next_royal_embed_admin():
+    """Resumo administrativo legível nos embeds Discord, sem status inventados."""
     estado = await next_royal_estado_sistemas()
-    operacoes = sum(1 for _, ok in estado['checagens'] if ok)
+    ok = sum(1 for _, valor in estado['checagens'] if valor)
     total = len(estado['checagens'])
+    avatar = bot.user.display_avatar.url if bot.user else None
     embed = vdr_next_embed(
-        title='🛠️ CENTRAL ADMINISTRATIVA',
+        title='👑 CENTRAL ADMINISTRATIVA',
         description=(
-            '**👑 VIDA RASA 442  •  NEXT ROYAL**\n'
-            'Configurações, diagnóstico e manutenção dos sistemas.\n\n'
-            f'**📡 VERIFICAÇÃO:** {operacoes}/{total} módulos com banco/canal acessíveis.\n'
-            'Os indicadores mostram infraestrutura verificada, não comprovam cada operação.'
+            '**VDR 442  /  NEXT ROYAL**\n'
+            'Gerenciamento de canais, sistemas, testes e manutenção.\n'
+            '\n**━━━━━━━━━━━━━━━━━━━━**\n'
+            f'📡 **INFRAESTRUTURA:** {ok}/{total} verificações disponíveis\n'
+            'Os indicadores verificam canais e conectividade; não substituem testes funcionais.'
         ),
         color=VDRNext.ROYAL,
         timestamp=agora(),
     )
     def estado_texto(ok):
-        return '🟢 Disponível' if ok else '🟠 Atenção / não verificado'
-    for nome, ok in estado['checagens']:
-        embed.add_field(name=nome, value=estado_texto(ok), inline=True)
-    embed.add_field(name='🗄️ BANCO DE DADOS',
-                    value='🟢 Conectado' if estado['banco'] else '🔴 Indisponível', inline=True)
-    embed.add_field(name='🔘 BOTÕES PERSISTENTES',
-                    value=(f"{estado['vistas']} Views registradas" if estado['vistas'] is not None
-                           else 'Não verificado'), inline=True)
-    embed.add_field(name='⏱️ TAREFAS MONITORADAS',
-                    value=f"{estado['tarefas_ativas']}/{estado['tarefas']} em execução"
-                          if estado['tarefas'] else 'Não verificado', inline=True)
-    avatar = bot.user.display_avatar.url if bot.user else None
-    embed.set_author(name='👑 VDR442  •  ADMINISTRAÇÃO', icon_url=avatar)
+        return '🟢 acessível' if ok else '🟠 atenção'
+    situacoes = [f"{nome}: {estado_texto(valido)}"
+                 for nome, valido in estado['checagens']]
+    metade = (len(situacoes)+1)//2
+    embed.add_field(name='📊 SISTEMAS • 01', value='\n'.join(situacoes[:metade])[:1024], inline=False)
+    embed.add_field(name='📊 SISTEMAS • 02', value='\n'.join(situacoes[metade:])[:1024], inline=False)
+    banco = '🟢 Conectado' if estado['banco'] else '🔴 Indisponível'
+    embed.add_field(name='🗄️ POSTGRESQL', value=banco, inline=True)
+    embed.add_field(name='🔘 VIEWS', value=(str(estado['vistas']) + ' registradas'
+                    if estado['vistas'] is not None else 'Não verificado'), inline=True)
+    embed.add_field(name='⏱️ TAREFAS', value=(f"{estado['tarefas_ativas']}/{estado['tarefas']} ativas"
+                    if estado['tarefas'] else 'Não verificado'), inline=True)
+    embed.add_field(name='🏗️ CRIAÇÃO E INSTALAÇÃO',
+                    value='Crie canais, solicite sistemas e reinstale **painéis existentes**.', inline=False)
+    embed.add_field(name='🧪 TESTES E OPERAÇÕES',
+                    value='Testes sem movimentações financeiras, comandos e histórico.', inline=False)
+    embed.set_author(name='👑 VIDA RASA 442 • ADMINISTRAÇÃO', icon_url=avatar)
     if avatar:
         embed.set_thumbnail(url=avatar)
-    embed.set_footer(text=f'VDR442 NEXT ROYAL  •  {VERSAO_BOT}  •  DADOS REAIS', icon_url=avatar)
+    embed.set_footer(text=f'VIDA RASA 442  •  NEXT ROYAL  •  {VERSAO_BOT}', icon_url=avatar)
     return embed
 
 
+class NextRoyalCriarCanalModal(discord.ui.Modal, title='🏗️ CRIAR CANAL — VDR442'):
+    nome = discord.ui.TextInput(label='Nome do canal', placeholder='Ex.: registro-de-entregas', max_length=80)
+    categoria = discord.ui.TextInput(label='ID da categoria (opcional)', required=False,
+                                     placeholder='ID da categoria já existente', max_length=25)
+    tipo = discord.ui.TextInput(label='Tipo: TEXTO ou VOZ', default='TEXTO', max_length=10)
+    emoji = discord.ui.TextInput(label='Emoji (opcional)', required=False, max_length=16)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if not next_royal_admin_autorizado(interaction):
+            await interaction.response.send_message('🔒 Acesso negado.', ephemeral=True)
+            return
+        if not (interaction.user.guild_permissions.manage_channels or
+                interaction.user.guild_permissions.administrator):
+            await interaction.response.send_message('🔒 Necessário ter Gerenciar Canais.', ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True)
+        try:
+            guild = interaction.guild
+            if not guild or not guild.me or not guild.me.guild_permissions.manage_channels:
+                raise ValueError('O bot precisa de Gerenciar Canais neste servidor.')
+            nome = str(self.nome.value).strip().lower()
+            nome = re.sub(r'\s+', '-', nome)
+            if not nome or any(x in nome for x in ('@everyone', '@here', '`', '\n')):
+                raise ValueError('Nome do canal inválido.')
+            tipo = next_royal_chave_modulo(self.tipo.value)
+            if tipo not in ('TEXTO','VOZ'):
+                raise ValueError('Informe TEXTO ou VOZ.')
+            categoria = None
+            if str(self.categoria.value).strip():
+                valor = str(self.categoria.value).strip()
+                if not valor.isdecimal():
+                    raise ValueError('ID da categoria inválido.')
+                categoria = guild.get_channel(int(valor))
+                if not isinstance(categoria, discord.CategoryChannel):
+                    raise ValueError('Categoria não encontrada neste servidor.')
+            emoji = str(self.emoji.value).strip()
+            nome_final = f'{emoji}・{nome}' if emoji else nome
+            if len(nome_final) > 100:
+                raise ValueError('Nome excede o limite do Discord.')
+            if any(c.name.casefold() == nome_final.casefold() and c.category_id ==
+                   (categoria.id if categoria else None) for c in guild.channels):
+                raise ValueError('Já existe canal com esse nome nessa categoria.')
+            reason = f'VDR442 NEXT ROYAL - criação por {interaction.user.id}'
+            if tipo == 'TEXTO':
+                canal = await guild.create_text_channel(nome_final, category=categoria, reason=reason)
+            else:
+                canal = await guild.create_voice_channel(nome_final, category=categoria, reason=reason)
+            try:
+                await next_royal_log_admin(interaction, 'CRIAR_CANAL', f'{canal.id} | {canal.name}')
+            except Exception:
+                logger.exception('PATCH 024: falha de histórico após criar canal %s', canal.id)
+            await interaction.followup.send(f'✅ Canal criado: {canal.mention}\nID: `{canal.id}`', ephemeral=True)
+        except (ValueError, discord.Forbidden, discord.HTTPException) as erro:
+            await interaction.followup.send(f'⚠️ Não foi possível criar: {str(erro)[:800]}', ephemeral=True)
+        except Exception:
+            logger.exception('PATCH 024: criar canal')
+            await interaction.followup.send('❌ Falha ao criar canal. Consulte os logs.', ephemeral=True)
+
+
+class NextRoyalSolicitarSistemaModal(discord.ui.Modal, title='🧩 SOLICITAR SISTEMA'):
+    titulo_sistema = discord.ui.TextInput(label='Nome do sistema', max_length=100)
+    descricao = discord.ui.TextInput(label='Descreva funções e regras',
+                                     style=discord.TextStyle.paragraph, max_length=1800)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if not next_royal_admin_autorizado(interaction):
+            await interaction.response.send_message('🔒 Acesso negado.', ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True)
+        try:
+            await next_royal_preparar_administracao()
+            pool = await get_pool()
+            async with pool.acquire() as conn:
+                registro = await conn.fetchval(
+                    'INSERT INTO next_royal_solicitacoes '
+                    '(guild_id,autor_id,titulo,especificacao) VALUES($1,$2,$3,$4) RETURNING id',
+                    interaction.guild.id, interaction.user.id,
+                    str(self.titulo_sistema.value).strip(), str(self.descricao.value).strip()
+                )
+            await next_royal_log_admin(interaction, 'SOLICITAR_SISTEMA', f'#{registro} - {self.titulo_sistema.value}')
+            await interaction.followup.send(
+                f'✅ Solicitação **#{registro}** registrada.\n'
+                '**Situação:** aguardando desenvolvimento e revisão.\n'
+                'O bot não instalou código novo automaticamente.', ephemeral=True)
+        except Exception:
+            logger.exception('PATCH 024: solicitação de sistema')
+            await interaction.followup.send('❌ Não foi possível salvar a solicitação.', ephemeral=True)
+
+
+class NextRoyalInstalarModal(discord.ui.Modal, title='📦 INSTALAR PAINEL EXISTENTE'):
+    modulo = discord.ui.TextInput(label='Sistema a publicar ou atualizar',
+                                  placeholder='Ex.: REGISTRO, VENDAS, BAU, ACOES', max_length=35)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if not next_royal_admin_autorizado(interaction):
+            await interaction.response.send_message('🔒 Acesso negado.', ephemeral=True)
+            return
+        nome = next_royal_chave_modulo(self.modulo.value)
+        if nome not in NEXT_ROYAL_MODULOS_INSTALAVEIS:
+            await interaction.response.send_message(
+                '❌ Módulo desconhecido. Opções: ' + ', '.join(NEXT_ROYAL_MODULOS_INSTALAVEIS), ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True)
+        try:
+            funcao = globals().get(NEXT_ROYAL_MODULOS_INSTALAVEIS[nome])
+            if not callable(funcao):
+                raise RuntimeError('Função do painel não disponível nessa versão.')
+            if nome == 'ACOES':
+                await funcao(interaction.guild)
+            else:
+                await funcao()
+            await next_royal_log_admin(interaction, 'ATUALIZAR_PAINEL', nome)
+            await interaction.followup.send(
+                f'✅ Rotina do painel **{nome}** executada. '
+                'Confira o canal correspondente para confirmar o resultado.', ephemeral=True)
+        except Exception as erro:
+            logger.exception('PATCH 024: instalação de painel %s', nome)
+            await interaction.followup.send(f'❌ Falha ao instalar {nome}: {type(erro).__name__}.', ephemeral=True)
+
+
 class NextRoyalAdminView(discord.ui.View):
-    """Controles visíveis, persistentes e exclusivos de liderança/gerência."""
+    """Central operacional persistente com todos os botões visíveis, sem menus."""
     def __init__(self):
         super().__init__(timeout=None)
 
     async def interaction_check(self, interaction: discord.Interaction):
         if next_royal_admin_autorizado(interaction):
             return True
-        await interaction.response.send_message(
-            '🔒 Central exclusiva da liderança e gerência.', ephemeral=True)
+        await interaction.response.send_message('🔒 Exclusivo de liderança e gerência.', ephemeral=True)
         return False
 
     @discord.ui.button(label='Configurações', emoji='⚙️', style=discord.ButtonStyle.primary,
                        custom_id='vdrnextroyal023_config', row=0)
     async def configuracoes(self, interaction: discord.Interaction, button):
         await interaction.response.send_message(
-            '👑 **CONFIGURAÇÕES VDR442**\n'
-            'Os valores de cada sistema continuam nos respectivos painéis e controles.\n'
-            'Esta central não altera permissões, metas ou preços sem o fluxo existente.',
-            ephemeral=True)
+            '⚙️ **CONFIGURAÇÕES ATUAIS**\n'
+            'As configurações financeiras, metas e preços permanecem nos painéis originais.\n'
+            '**Ações disponíveis aqui:** criar canais, instalar painéis existentes, diagnosticar e testar.\n'
+            'Nenhum parâmetro financeiro é alterado por este botão.', ephemeral=True)
 
     @discord.ui.button(label='Diagnóstico', emoji='🔍', style=discord.ButtonStyle.secondary,
                        custom_id='vdrnextroyal023_diagnostico', row=0)
     async def diagnostico(self, interaction: discord.Interaction, button):
         await interaction.response.defer(ephemeral=True)
         estado = await next_royal_estado_sistemas()
-        linhas = ['🗄️ **PostgreSQL:** ' + ('Conectado' if estado['banco'] else 'Indisponível'),
-                  '🔘 **Views:** ' + (str(estado['vistas']) if estado['vistas'] is not None else 'Não verificado'),
-                  f"⏱️ **Tarefas:** {estado['tarefas_ativas']}/{estado['tarefas']} ativas"]
-        linhas.extend(f"{nome}: {'🟢' if ok else '🟠'}" for nome, ok in estado['checagens'])
-        await interaction.followup.send('\n'.join(linhas)[:1900], ephemeral=True)
+        linhas = [f"🗄️ PostgreSQL: {'Conectado' if estado['banco'] else 'Indisponível'}",
+                  f"🔘 Views: {estado['vistas'] if estado['vistas'] is not None else 'Não verificado'}",
+                  f"⏱️ Tarefas: {estado['tarefas_ativas']}/{estado['tarefas']} ativas"]
+        linhas.extend(f"{nome}: {'🟢 acessível' if ok else '🟠 atenção'}" for nome, ok in estado['checagens'])
+        await interaction.followup.send('**🔍 DIAGNÓSTICO**\n'+'\n'.join(linhas)[:1700], ephemeral=True)
 
     @discord.ui.button(label='Atualizar', emoji='🔄', style=discord.ButtonStyle.success,
                        custom_id='vdrnextroyal023_atualizar', row=0)
@@ -32314,39 +32513,57 @@ class NextRoyalAdminView(discord.ui.View):
         await interaction.response.defer(ephemeral=True)
         try:
             await interaction.message.edit(embed=await next_royal_embed_admin(), view=self)
-            await interaction.followup.send('✅ Indicadores atualizados com as verificações atuais.', ephemeral=True)
+            await interaction.followup.send('✅ Indicadores atualizados.', ephemeral=True)
         except Exception:
-            logger.exception('Central Administrativa: falha ao atualizar painel')
-            await interaction.followup.send('❌ Não foi possível atualizar o painel.', ephemeral=True)
+            logger.exception('PATCH 024: atualizar admin')
+            await interaction.followup.send('❌ Falha ao atualizar.', ephemeral=True)
+
+    @discord.ui.button(label='Criar Canal', emoji='🏗️', style=discord.ButtonStyle.primary,
+                       custom_id='vdrnextroyal024_criar_canal', row=0)
+    async def criar_canal(self, interaction: discord.Interaction, button):
+        await interaction.response.send_modal(NextRoyalCriarCanalModal())
+
+    @discord.ui.button(label='Solicitar Sistema', emoji='🧩', style=discord.ButtonStyle.primary,
+                       custom_id='vdrnextroyal024_criar_sistema', row=0)
+    async def criar_sistema(self, interaction: discord.Interaction, button):
+        await interaction.response.send_modal(NextRoyalSolicitarSistemaModal())
 
     @discord.ui.button(label='Restaurar Botões', emoji='🧰', style=discord.ButtonStyle.secondary,
                        custom_id='vdrnextroyal023_restaurar', row=1)
     async def restaurar(self, interaction: discord.Interaction, button):
         await interaction.response.defer(ephemeral=True)
         try:
-            await BotaoPersistente.restaurar_botoes()
-            await restaurar_botoes_vendas()
-            await restaurar_transferencias_finalizadas()
-            await restaurar_central_transferencias_v840()
-            await restaurar_acoes()
-            await restaurar_botoes_metas()
-            await interaction.followup.send('✅ Rotinas de restauração executadas. Confira os logs para falhas individuais.', ephemeral=True)
-        except Exception as erro:
-            logger.exception('Central Administrativa: restauração')
-            await interaction.followup.send(f'⚠️ Restauração interrompida: {type(erro).__name__}. Consulte os logs.', ephemeral=True)
+            operacoes = [BotaoPersistente.restaurar_botoes, restaurar_botoes_vendas,
+                         restaurar_transferencias_finalizadas,
+                         restaurar_central_transferencias_v840, restaurar_acoes,
+                         restaurar_botoes_metas]
+            erros = []
+            for func in operacoes:
+                try:
+                    await func()
+                except Exception as erro:
+                    logger.exception('PATCH 024: restaurar %s', func.__name__)
+                    erros.append(f'{func.__name__}: {type(erro).__name__}')
+            await next_royal_log_admin(interaction, 'RESTAURAR_BOTOES', 'falhas='+str(len(erros)))
+            await interaction.followup.send(
+                ('✅ Rotinas concluídas.' if not erros else '⚠️ Algumas rotinas falharam:\n'+'\n'.join(erros))[:1800],
+                ephemeral=True)
+        except Exception:
+            logger.exception('PATCH 024: restaurar')
+            await interaction.followup.send('❌ Consulte logs da restauração.', ephemeral=True)
 
     @discord.ui.button(label='Sincronizar Canais', emoji='🏷️', style=discord.ButtonStyle.secondary,
                        custom_id='vdrnextroyal023_canais', row=1)
     async def canais(self, interaction: discord.Interaction, button):
         if not (interaction.user.guild_permissions.administrator or
                 any(r.id == CARGO_01_ID for r in interaction.user.roles)):
-            await interaction.response.send_message('🔒 Sincronização permitida somente para 01 ou administradores.', ephemeral=True)
+            await interaction.response.send_message('🔒 Apenas cargo 01 ou administrador.', ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
-        retorno = await next_royal_sincronizar_canais(interaction.user)
+        r = await next_royal_sincronizar_canais(interaction.user)
+        await next_royal_log_admin(interaction, 'SINCRONIZAR_CANAIS', str(r))
         await interaction.followup.send(
-            f"🏷️ Canais: {retorno['alterados']} ajustados, "
-            f"{retorno['sem_acesso']} sem permissão e {retorno['ignorados']} preservados/não encontrados.",
+            f"🏷️ {r['alterados']} ajustados, {r['sem_acesso']} sem permissão, {r['ignorados']} ignorados.",
             ephemeral=True)
 
     @discord.ui.button(label='Todos os Sistemas', emoji='📁', style=discord.ButtonStyle.primary,
@@ -32354,9 +32571,69 @@ class NextRoyalAdminView(discord.ui.View):
     async def sistemas(self, interaction: discord.Interaction, button):
         await interaction.response.defer(ephemeral=True)
         estado = await next_royal_estado_sistemas()
-        linhas = [f"{nome}: {'🟢 Disponível' if ok else '🟠 Atenção'}"
-                  for nome, ok in estado['checagens']]
-        await interaction.followup.send('**📁 MÓDULOS DO VDR442**\n' + '\n'.join(linhas), ephemeral=True)
+        linhas = [f"{nome}: {'🟢 acessível' if ok else '🟠 atenção'}" for nome, ok in estado['checagens']]
+        await interaction.followup.send('**📁 SISTEMAS**\n'+'\n'.join(linhas), ephemeral=True)
+
+    @discord.ui.button(label='Testes', emoji='🧪', style=discord.ButtonStyle.secondary,
+                       custom_id='vdrnextroyal024_testes', row=1)
+    async def testes(self, interaction: discord.Interaction, button):
+        await interaction.response.defer(ephemeral=True)
+        estado = await next_royal_estado_sistemas()
+        guild = interaction.guild
+        canal = guild.get_channel(CANAL_CENTRAL_ADMINISTRATIVA_ID) if guild else None
+        perms = canal.permissions_for(guild.me) if canal and guild and guild.me else None
+        linhas = ['**🧪 CENTRAL DE TESTES — SOMENTE LEITURA**',
+                  f"🗄️ PostgreSQL: {'✅' if estado['banco'] else '❌'}",
+                  f"🔘 Views persistentes: {estado['vistas'] if estado['vistas'] is not None else 'Não verificado'}",
+                  f"⏱️ Tarefas: {estado['tarefas_ativas']}/{estado['tarefas']}",
+                  f"📨 Enviar mensagens: {'✅' if perms and perms.send_messages else '❌'}",
+                  f"🖼️ Anexar arquivos: {'✅' if perms and perms.attach_files else '❌'}",
+                  f"🛠️ Gerenciar canais: {'✅' if guild and guild.me and guild.me.guild_permissions.manage_channels else '❌'}",
+                  'Nenhuma compra, transferência, dívida ou estoque foi movimentado.']
+        await interaction.followup.send('\n'.join(linhas), ephemeral=True)
+
+    @discord.ui.button(label='Instalar Painel', emoji='📦', style=discord.ButtonStyle.success,
+                       custom_id='vdrnextroyal024_instalar', row=1)
+    async def instalar(self, interaction: discord.Interaction, button):
+        await interaction.response.send_modal(NextRoyalInstalarModal())
+
+    @discord.ui.button(label='Comandos', emoji='⌨️', style=discord.ButtonStyle.primary,
+                       custom_id='vdrnextroyal024_comandos', row=2)
+    async def comandos(self, interaction: discord.Interaction, button):
+        linhas = ['**⌨️ COMANDOS DISPONÍVEIS**']
+        for nome, desc in NEXT_ROYAL_COMANDOS_SEGUROS:
+            existe = bot.get_command(nome.lower()) is not None
+            linhas.append(f"{'✅' if existe else '⚪'} `!{nome.lower()}` — {desc}")
+        linhas.append('Para comandos com parâmetros, use a sintaxe do comando no canal autorizado.')
+        linhas.append('A central não executa comandos financeiros ou destrutivos sem os fluxos existentes.')
+        await interaction.response.send_message('\n'.join(linhas), ephemeral=True)
+
+    @discord.ui.button(label='Histórico', emoji='📜', style=discord.ButtonStyle.secondary,
+                       custom_id='vdrnextroyal024_historico', row=2)
+    async def historico(self, interaction: discord.Interaction, button):
+        await interaction.response.defer(ephemeral=True)
+        try:
+            await next_royal_preparar_administracao()
+            pool = await get_pool()
+            async with pool.acquire() as conn:
+                rows = await conn.fetch("""SELECT acao, detalhe, criado_em FROM next_royal_historico_admin
+                    WHERE guild_id=$1 ORDER BY id DESC LIMIT 12""", interaction.guild.id)
+            linhas = [f"• **{r['acao']}** — {r['detalhe'][:90]} "
+                      f"(<t:{int(r['criado_em'].timestamp())}:R>)" for r in rows]
+            await interaction.followup.send('📜 **ÚLTIMAS AÇÕES**\n'+
+                                            ('\n'.join(linhas) if linhas else 'Nenhuma atividade registrada.'), ephemeral=True)
+        except Exception:
+            logger.exception('PATCH 024: histórico')
+            await interaction.followup.send('❌ Não foi possível consultar histórico.', ephemeral=True)
+
+    @discord.ui.button(label='Atualizar Painéis', emoji='🖥️', style=discord.ButtonStyle.secondary,
+                       custom_id='vdrnextroyal024_paineis', row=2)
+    async def paineis(self, interaction: discord.Interaction, button):
+        await interaction.response.send_message(
+            '🖥️ **ATUALIZAR PAINÉIS**\n'
+            'Use **Instalar Painel** e informe o nome do módulo para atualizar seu painel, '
+            'sem republicar todos os sistemas em massa.\n'
+            'Isso evita duplicação de mensagens e chamadas desnecessárias à API.', ephemeral=True)
 
 
 async def next_royal_enviar_painel_admin():
@@ -32400,6 +32677,10 @@ async def next_royal_inicializacao():
                 await next_royal_sincronizar_canais()
     except Exception:
         logger.exception('PATCH 023: erro ao sincronizar canais (não bloqueante)')
+    try:
+        await next_royal_preparar_administracao()
+    except Exception:
+        logger.exception('PATCH 024: falha ao criar tabelas administrativas')
     try:
         await next_royal_enviar_painel_admin()
         if not next_royal_admin_atualizacao_periodica.is_running():
@@ -37717,7 +37998,7 @@ for name, obj in list(globals().items()):
 # ════════════════════════════════════════════════════════════════════════════════
 
 if __name__ == "__main__":
-    logger.info("🚀 Iniciando bot v8.0 COMPLETO...")
+    logger.info("🚀 Iniciando bot V8.24.0 NEXT ROYAL...")
     try:
         import signal
         for sig in (signal.SIGINT, signal.SIGTERM):
