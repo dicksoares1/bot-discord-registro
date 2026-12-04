@@ -1,5 +1,5 @@
 #════════════════════════════════════════════════════════════════════════════════
-# ║  BOT VDR V8.24.0 — VDR NEXT ROYAL / CENTRAL ADMINISTRATIVA AVANÇADA                                      ║
+# ║  BOT VIDA RASA 442 V8.25.0 — CODE ENGINE / PERSONALIDADE COM MEMÓRIA                                      ║
 # ║  Vida Rasa 442 • Sistema de Gerenciamento                                  ║
 # ════════════════════════════════════════════════════════════════════════════════
 # ║  01. Configurações Globais                                                 ║
@@ -97,8 +97,8 @@ bot = commands.Bot(command_prefix="!", intents=discord.Intents.all())
 # ────────────────────────────────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO, handlers=[logging.StreamHandler(sys.stdout)])
 logger = logging.getLogger('VDR_BOT_V8')
-VERSAO_BOT = 'V8.24.0'  # PATCH 024 — NEXT ROYAL / central administrativa avançada
-PATCH_ATUAL = 'PATCH 024'
+VERSAO_BOT = 'V8.25.0'  # PATCH 025 — CODE ENGINE / personalidade com memória
+PATCH_ATUAL = 'PATCH 025'
 
 # ────────────────────────────────────────────────────────────────────────────────
 # 1.2 — TOKENS E VARIÁVEIS DE AMBIENTE
@@ -116,6 +116,12 @@ if not DATABASE_URL:
 TWITCH_CLIENT_ID = os.environ.get("TWITCH_CLIENT_ID")
 TWITCH_CLIENT_SECRET = os.environ.get("TWITCH_CLIENT_SECRET")
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
+
+# PATCH 025: motor externo isolado — sem execução de código gerado no bot.
+VDR_CODE_ENGINE_URL = os.getenv('VDR_CODE_ENGINE_URL', '').strip().rstrip('/')
+VDR_CODE_ENGINE_TOKEN = os.getenv('VDR_CODE_ENGINE_TOKEN', '').strip()
+VDR_CODE_ENGINE_DEPLOY_ENABLED = os.getenv('VDR_CODE_ENGINE_DEPLOY_ENABLED', 'false').lower() == 'true'
+
 
 # ────────────────────────────────────────────────────────────────────────────────
 # 1.3 — CONSTANTES GLOBAIS
@@ -2415,7 +2421,7 @@ def vdr_next_embed(*args, **kwargs):
         return embed
     avatar = bot.user.display_avatar.url if bot.user else None
     if not embed.author:
-        embed.set_author(name='👑 VIDA RASA 442  •  NEXT ROYAL', icon_url=avatar)
+        embed.set_author(name='👑 VIDA RASA 442', icon_url=avatar)
     if not embed.footer:
         embed.set_footer(text='VIDA RASA 442  •  SISTEMA OFICIAL')
     return embed
@@ -2437,7 +2443,7 @@ def vdr_next_painel(embed, sistema, cor=None):
     # Nunca sobrescrever rodapés usados para recuperar identificadores.
     rodape = (embed.footer.text or '') if embed.footer else ''
     if not rodape or ('PATCH 009' in rodape and 'V8.9.0' in rodape):
-        embed.set_footer(text=f'VIDA RASA 442  •  NEXT ROYAL  •  {VERSAO_BOT}')
+        embed.set_footer(text=f'VIDA RASA 442  •  {VERSAO_BOT}')
     return embed
 
 
@@ -2559,7 +2565,7 @@ def embed_padrao(
     )
     avatar = bot.user.display_avatar.url if bot.user else None
     area = f'  •  {autor}' if autor else ''
-    embed.set_author(name=f'👑 VIDA RASA 442  •  NEXT ROYAL{area}'[:256], icon_url=avatar)
+    embed.set_author(name=f'👑 VIDA RASA 442{area}'[:256], icon_url=avatar)
     if thumbnail_bot and avatar:
         embed.set_thumbnail(url=avatar)
     if footer:
@@ -2567,7 +2573,7 @@ def embed_padrao(
     elif timestamp:
         embed.set_footer(text=f'VIDA RASA 442  •  {agora().strftime("%d/%m/%Y às %H:%M")}', icon_url=avatar)
     else:
-        embed.set_footer(text=f'VIDA RASA 442  •  NEXT ROYAL  •  {VERSAO_BOT}', icon_url=avatar)
+        embed.set_footer(text=f'VIDA RASA 442  •  {VERSAO_BOT}', icon_url=avatar)
     return embed
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -2805,13 +2811,13 @@ class AprovarRegistroView(discord.ui.View):
     @discord.ui.button(label="✅ Aprovar", style=discord.ButtonStyle.success, custom_id="aprovar_registro_vdr")
     async def aprovar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not await self._tem_permissao(interaction.user):
-            await interaction.response.send_message("❌ Apenas **01, 02, 03, Gerente Geral, Gerentes ou ADM** podem aprovar.", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas **01, 02, 03, Gerente Geral, Gerentes ou ADM** podem aprovar.", ephemeral=True)
             return
             
         await interaction.response.defer(ephemeral=True)
         membro = interaction.guild.get_member(self.user_id)
         if not membro:
-            await interaction.followup.send("❌ O membro não está mais no servidor.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ O membro não está mais no servidor.", ephemeral=True)
             return
 
         agregado = interaction.guild.get_role(AGREGADO_ROLE_ID)
@@ -2851,7 +2857,7 @@ class AprovarRegistroView(discord.ui.View):
         embed.title = "✅ REGISTRO APROVADO"
         embed.set_footer(text=f"Aprovado por {interaction.user.display_name}")
         await interaction.message.edit(embed=embed, view=None)
-        await interaction.followup.send(f"✅ **{membro.mention} aprovado com sucesso!**", ephemeral=True)
+        await vdr_enviar_followup(interaction,f"✅ **{membro.mention} aprovado com sucesso!**", ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: rejeitar
@@ -2859,7 +2865,7 @@ class AprovarRegistroView(discord.ui.View):
     @discord.ui.button(label="❌ Rejeitar", style=discord.ButtonStyle.danger, custom_id="rejeitar_registro_vdr")
     async def rejeitar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not await self._tem_permissao(interaction.user):
-            await interaction.response.send_message("❌ Apenas **01, 02, 03, Gerente Geral, Gerentes ou ADM** podem rejeitar.", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas **01, 02, 03, Gerente Geral, Gerentes ou ADM** podem rejeitar.", ephemeral=True)
             return
             
         await interaction.response.defer(ephemeral=True)
@@ -2881,7 +2887,7 @@ class AprovarRegistroView(discord.ui.View):
         embed.title = "❌ REGISTRO REJEITADO"
         embed.set_footer(text=f"Rejeitado por {interaction.user.display_name}")
         await interaction.message.edit(embed=embed, view=None)
-        await interaction.followup.send(f"❌ **Registro de {membro.mention if membro else self.user_id} rejeitado.**", ephemeral=True)
+        await vdr_enviar_followup(interaction,f"❌ **Registro de {membro.mention if membro else self.user_id} rejeitado.**", ephemeral=True)
 # ────────────────────────────────────────────────────────────────────────────────
 # SISTEMA DE ORIENTAÇÃO E INDICAÇÃO
 # ────────────────────────────────────────────────────────────────────────────────
@@ -2917,7 +2923,7 @@ class RegistroIndicacaoModal(discord.ui.Modal, title="📝 Registro de Indicaç�
             async with pool.acquire() as conn:
                 existe = await conn.fetchval("SELECT 1 FROM indicacoes WHERE user_id = $1 AND status = 'pendente'", str(interaction.user.id))
                 if existe:
-                    await interaction.followup.send("❌ Você já possui um registro de indicação pendente de aprovação!", ephemeral=True)
+                    await vdr_enviar_followup(interaction,"❌ Você já possui um registro de indicação pendente de aprovação!", ephemeral=True)
                     return
 
                 await conn.execute("""
@@ -2950,7 +2956,7 @@ class RegistroIndicacaoModal(discord.ui.Modal, title="📝 Registro de Indicaç�
             msg = await canal_hist.send(content=f"<@&{CARGO_01_ID}>", embed=embed, view=view)
             await BotaoPersistente.salvar_botao(msg.id, canal_hist.id, "indicacao", {"user_id": interaction.user.id})
 
-        await interaction.followup.send("✅ **Registro de indicação enviado com sucesso!**\nAguarde a aprovação do Líder no canal de histórico.", ephemeral=True)
+        await vdr_enviar_followup(interaction,"✅ **Registro de indicação enviado com sucesso!**\nAguarde a aprovação do Líder no canal de histórico.", ephemeral=True)
 
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -2983,14 +2989,14 @@ class AprovarIndicacaoView(discord.ui.View):
         is_lider = any(r.id == CARGO_01_ID for r in interaction.user.roles)
         
         if not is_admin and not is_lider:
-            await interaction.response.send_message("❌ Apenas o **Líder** (Cargo 01) pode aprovar indicações!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas o **Líder** (Cargo 01) pode aprovar indicações!", ephemeral=True)
             return
 
         await interaction.response.defer(ephemeral=True)
         membro = interaction.guild.get_member(self.user_id)
         
         if not membro:
-            await interaction.followup.send("❌ O membro não está mais no servidor.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ O membro não está mais no servidor.", ephemeral=True)
             return
 
         pool = await get_pool()
@@ -3022,7 +3028,7 @@ class AprovarIndicacaoView(discord.ui.View):
             await membro.send(f"✅ **Parabéns!** Sua indicação foi aprovada pelo Líder.\nVocê agora tem acesso à sala de **Registro Normal** para finalizar sua entrada na cidade.")
         except: pass
 
-        await interaction.followup.send(f"✅ **Indicação de {membro.mention} aprovada com sucesso!**", ephemeral=True)
+        await vdr_enviar_followup(interaction,f"✅ **Indicação de {membro.mention} aprovada com sucesso!**", ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: rejeitar
@@ -3032,7 +3038,7 @@ class AprovarIndicacaoView(discord.ui.View):
         is_lider = any(r.id == CARGO_01_ID for r in interaction.user.roles)
         
         if not is_admin and not is_lider:
-            await interaction.response.send_message("❌ Apenas o **Líder** (Cargo 01) pode rejeitar indicações!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas o **Líder** (Cargo 01) pode rejeitar indicações!", ephemeral=True)
             return
 
         await interaction.response.defer(ephemeral=True)
@@ -3048,7 +3054,7 @@ class AprovarIndicacaoView(discord.ui.View):
         embed.description = embed.description.replace("⏳ AGUARDANDO APROVAÇÃO", f"❌ REJEITADO POR {interaction.user.mention}")
         
         await interaction.message.edit(embed=embed, view=AprovarIndicacaoView(self.user_id, status_atual="rejeitado"))
-        await interaction.followup.send(f"❌ **Indicação de {membro.mention if membro else self.user_id} rejeitada.**", ephemeral=True)
+        await vdr_enviar_followup(interaction,f"❌ **Indicação de {membro.mention if membro else self.user_id} rejeitada.**", ephemeral=True)
 
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -3077,10 +3083,10 @@ class PainelOrientacaoView(discord.ui.View):
             if cargo_em_registro:
                 await interaction.user.add_roles(cargo_em_registro)
                 
-            await interaction.followup.send("✅ **Perfeito!** Como você já possui AL, você foi direcionado para a sala de **Registro Normal**. Vá até o canal de registro e faça o seu registro!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"✅ **Perfeito!** Como você já possui AL, você foi direcionado para a sala de **Registro Normal**. Vá até o canal de registro e faça o seu registro!", ephemeral=True)
         except Exception as e:
             logger.error(f"❌ Erro ao mudar cargo (Já tenho AL): {e}")
-            await interaction.followup.send("❌ Ocorreu um erro ao mudar seu cargo. Avise a gerência.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Ocorreu um erro ao mudar seu cargo. Avise a gerência.", ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: nao_tenho_al
@@ -3098,10 +3104,10 @@ class PainelOrientacaoView(discord.ui.View):
             if cargo_indicacao:
                 await interaction.user.add_roles(cargo_indicacao)
                 
-            await interaction.followup.send("✅ **Entendido!** Como você ainda não possui AL, você foi direcionado para a sala de **Registro de Indicação**. Vá até o canal de indicação e faça o seu registro!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"✅ **Entendido!** Como você ainda não possui AL, você foi direcionado para a sala de **Registro de Indicação**. Vá até o canal de indicação e faça o seu registro!", ephemeral=True)
         except Exception as e:
             logger.error(f"❌ Erro ao mudar cargo (Não tenho AL): {e}")
-            await interaction.followup.send("❌ Ocorreu um erro ao mudar seu cargo. Avise a gerência.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Ocorreu um erro ao mudar seu cargo. Avise a gerência.", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: RegistroModal
@@ -3181,7 +3187,7 @@ class RegistroModal(discord.ui.Modal, title="📋 Registro de Entrada"):
                 except Exception:
                     logger.exception('⚠️ Falha vinculando mensagem ao registro pendente')
         
-        await interaction.followup.send("✅ **Registro enviado!**\nSua solicitação foi enviada para a gerência. Aguarde a aprovação no seu DM.", ephemeral=True)
+        await vdr_enviar_followup(interaction,"✅ **Registro enviado!**\nSua solicitação foi enviada para a gerência. Aguarde a aprovação no seu DM.", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: RegistroView
@@ -3203,7 +3209,7 @@ class RegistroView(discord.ui.View):
     async def registro(self, interaction: discord.Interaction, button: discord.ui.Button):
         existe = await verificar_registro_existente(interaction.user.id)
         if existe:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ **Você já está registrado!**\nCaso precise atualizar seus dados, procure um administrador.",
                 ephemeral=True
             )
@@ -3554,12 +3560,12 @@ class AvisoModal(discord.ui.Modal, title="📢 Criar Aviso Oficial"):
                     embed=embed,
                     allowed_mentions=discord.AllowedMentions(everyone=True)
                 )
-                await interaction.followup.send(f"✅ **Aviso enviado para {self.nome_canal}!**", ephemeral=True)
+                await vdr_enviar_followup(interaction,f"✅ **Aviso enviado para {self.nome_canal}!**", ephemeral=True)
             else:
-                await interaction.followup.send("❌ **Canal não encontrado!**", ephemeral=True)
+                await vdr_enviar_followup(interaction,"❌ **Canal não encontrado!**", ephemeral=True)
         except Exception as e:
             logger.error(f"❌ Erro ao enviar aviso: {e}")
-            await interaction.followup.send(f"❌ **Erro:** {str(e)[:100]}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ **Erro:** {str(e)[:100]}", ephemeral=True)
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: AvisosView
 # ────────────────────────────────────────────────────────────────────────────────
@@ -3583,7 +3589,7 @@ class AvisosView(discord.ui.View):
             any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_DONO_MORRO_ID, CARGO_01_ID, CARGO_02_ID] for r in interaction.user.roles)
         )
         if not tem_permissao:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ **Apenas Gerentes, ADM, Dono do Morro e Cargo 01/02 podem criar avisos!**",
                 ephemeral=True
             )
@@ -3685,7 +3691,7 @@ class DoacaoModal(discord.ui.Modal, title="💸 Fazer Doação via PIX"):
             if valor_centavos <= 0:
                 raise ValueError
         except:
-            await interaction.followup.send("❌ **Valor inválido!** Digite um número maior que zero.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ **Valor inválido!** Digite um número maior que zero.", ephemeral=True)
             return
 
         try:
@@ -3797,11 +3803,11 @@ class DoacaoModal(discord.ui.Modal, title="💸 Fazer Doação via PIX"):
                 else:
                     await interaction.user.send(embed=embed_dm)
             except discord.Forbidden:
-                await interaction.followup.send("❌ **Não consegui enviar o PIX no seu DM!**\nPor favor, habilite as mensagens diretas de membros do servidor.", ephemeral=True)
+                await vdr_enviar_followup(interaction,"❌ **Não consegui enviar o PIX no seu DM!**\nPor favor, habilite as mensagens diretas de membros do servidor.", ephemeral=True)
                 return
 
             # Avisa no canal que a DM foi enviada
-            await interaction.followup.send("✅ **PIX gerado com sucesso!**\n📩 Enviei o QR Code e o código Copia e Cola no seu **DM**. Após pagar, mande o comprovante na mesma conversa.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"✅ **PIX gerado com sucesso!**\n📩 Enviei o QR Code e o código Copia e Cola no seu **DM**. Após pagar, mande o comprovante na mesma conversa.", ephemeral=True)
 
             # Avisa a gerência
             canal_log = interaction.guild.get_channel(CANAL_DOACOES_ID)
@@ -3822,7 +3828,7 @@ class DoacaoModal(discord.ui.Modal, title="💸 Fazer Doação via PIX"):
 
         except Exception as e:
             logger.error(f"❌ Erro ao gerar PIX: {e}")
-            await interaction.followup.send(f"❌ **Erro ao gerar o PIX.** Verifique a chave configurada no bot.", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ **Erro ao gerar o PIX.** Verifique a chave configurada no bot.", ephemeral=True)
             
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: DoacaoView
@@ -4223,20 +4229,20 @@ class ReembolsoLegadoView(discord.ui.View):
         permitido = (interaction.user.guild_permissions.administrator or
                      any(r.id in (CARGO_01_ID, CARGO_02_ID) for r in interaction.user.roles))
         if not permitido:
-            await interaction.response.send_message('❌ Apenas cargo 01/02 ou ADM.', ephemeral=True)
+            await vdr_enviar_resposta(interaction,'❌ Apenas cargo 01/02 ou ADM.', ephemeral=True)
         return permitido
 
     async def _executar(self, interaction, aprovar):
         await interaction.response.defer(ephemeral=True)
         pool = await get_pool()
         if not pool:
-            return await interaction.followup.send('❌ Banco indisponível.', ephemeral=True)
+            return await vdr_enviar_followup(interaction,'❌ Banco indisponível.', ephemeral=True)
         try:
             async with pool.acquire() as conn:
                 async with conn.transaction():
                     row = await conn.fetchrow('SELECT * FROM reembolsos WHERE id=$1 FOR UPDATE', self.reembolso_id)
                     if not row or row['status'] != 'pendente':
-                        return await interaction.followup.send('⚠️ Já processado.', ephemeral=True)
+                        return await vdr_enviar_followup(interaction,'⚠️ Já processado.', ephemeral=True)
                     if aprovar:
                         ok = await movimentar_caixa('compra', row['valor'],
                             f"Reembolso legado #{self.reembolso_id}: {row['item']}",
@@ -4249,14 +4255,14 @@ class ReembolsoLegadoView(discord.ui.View):
                 await atualizar_card_reembolso_v810(interaction.message, aprovar, interaction.user)
             except discord.HTTPException:
                 logger.exception('⚠️ Reembolso legado processado, mas o card não foi atualizado')
-            await interaction.followup.send('✅ Reembolso processado.' if aprovar else '❌ Reembolso recusado.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'✅ Reembolso processado.' if aprovar else '❌ Reembolso recusado.', ephemeral=True)
             if aprovar:
                 await enviar_painel_caixa()
         except ValueError as erro:
-            await interaction.followup.send(f'❌ {erro}', ephemeral=True)
+            await vdr_enviar_followup(interaction,f'❌ {erro}', ephemeral=True)
         except Exception:
             logger.exception('❌ Falha processando reembolso legado #%s', self.reembolso_id)
-            await interaction.followup.send('❌ Falha; nenhuma operação confirmada.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Falha; nenhuma operação confirmada.', ephemeral=True)
 
     @discord.ui.button(label='✅ Confirmar Reembolso', style=discord.ButtonStyle.success, custom_id='btn_confirmar_reembolso')
     async def confirmar(self, interaction, button):
@@ -4286,18 +4292,18 @@ class ConfirmarReembolsoModal(discord.ui.Modal, title='✅ Confirmar Reembolso')
 
     async def on_submit(self, interaction):
         if not (interaction.user.guild_permissions.administrator or any(r.id in (CARGO_01_ID, CARGO_02_ID) for r in interaction.user.roles)):
-            return await interaction.response.send_message('❌ Acesso negado.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Acesso negado.', ephemeral=True)
         if self.confirmacao.value.strip().upper() != 'CONFIRMAR':
-            return await interaction.response.send_message('❌ Confirmação incorreta.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Confirmação incorreta.', ephemeral=True)
         await interaction.response.defer(ephemeral=True)
         resultado = await processar_reembolso_compra_v810(self.compra_id, interaction.user.id, True)
         if resultado['status'] != 'ok':
-            return await interaction.followup.send(f"⚠️ {resultado['mensagem']}", ephemeral=True)
+            return await vdr_enviar_followup(interaction,f"⚠️ {resultado['mensagem']}", ephemeral=True)
         try:
             await atualizar_card_reembolso_v810(self.mensagem_original, True, interaction.user)
         except Exception:
             logger.exception('⚠️ Compra #%s paga, edição do card falhou', self.compra_id)
-        await interaction.followup.send('✅ Reembolso confirmado uma única vez e descontado do Caixa Limpo!', ephemeral=True)
+        await vdr_enviar_followup(interaction,'✅ Reembolso confirmado uma única vez e descontado do Caixa Limpo!', ephemeral=True)
         try:
             await enviar_painel_caixa()
         except Exception:
@@ -4322,16 +4328,16 @@ class RecusarReembolsoModal(discord.ui.Modal, title='❌ Recusar Reembolso'):
 
     async def on_submit(self, interaction):
         if not (interaction.user.guild_permissions.administrator or any(r.id in (CARGO_01_ID, CARGO_02_ID) for r in interaction.user.roles)):
-            return await interaction.response.send_message('❌ Acesso negado.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Acesso negado.', ephemeral=True)
         await interaction.response.defer(ephemeral=True)
         resultado = await processar_reembolso_compra_v810(self.compra_id, interaction.user.id, False, self.motivo.value)
         if resultado['status'] != 'ok':
-            return await interaction.followup.send(f"⚠️ {resultado['mensagem']}", ephemeral=True)
+            return await vdr_enviar_followup(interaction,f"⚠️ {resultado['mensagem']}", ephemeral=True)
         try:
             await atualizar_card_reembolso_v810(self.mensagem_original, False, interaction.user, self.motivo.value)
         except Exception:
             logger.exception('⚠️ Compra #%s recusada, edição do card falhou', self.compra_id)
-        await interaction.followup.send('✅ Recusa registrada sem descontar caixa.', ephemeral=True)
+        await vdr_enviar_followup(interaction,'✅ Recusa registrada sem descontar caixa.', ephemeral=True)
 
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -4352,7 +4358,7 @@ class ReembolsoView(discord.ui.View):
         permitido = (interaction.user.guild_permissions.administrator or
                      any(r.id in (CARGO_01_ID, CARGO_02_ID) for r in interaction.user.roles))
         if not permitido:
-            await interaction.response.send_message('❌ Apenas cargo 01/02 ou ADM podem tratar reembolso.', ephemeral=True)
+            await vdr_enviar_resposta(interaction,'❌ Apenas cargo 01/02 ou ADM podem tratar reembolso.', ephemeral=True)
         return permitido
 
     @discord.ui.button(label='✅ Confirmar', style=discord.ButtonStyle.success, custom_id='btn_confirmar_reembolso')
@@ -4385,17 +4391,17 @@ class RegistrarCompraModal(discord.ui.Modal, title='💸 Registrar Lançamento')
         tipo = self.tipo_lancamento.value.strip().capitalize()
         descricao = self.descricao.value.strip()
         if not descricao:
-            return await interaction.followup.send('❌ Descrição inválida.', ephemeral=True)
+            return await vdr_enviar_followup(interaction,'❌ Descrição inválida.', ephemeral=True)
         qtd = safe_int(self.quantidade.value) if self.quantidade.value else 0
         brinde = safe_int(self.brinde.value) if self.brinde.value else 0
         valor = safe_int(self.valor.value) if self.valor.value else 0
         if qtd < 0 or brinde < 0 or valor < 0:
-            return await interaction.followup.send('❌ Valores negativos não são permitidos.', ephemeral=True)
+            return await vdr_enviar_followup(interaction,'❌ Valores negativos não são permitidos.', ephemeral=True)
         insumo = classificar_insumo_compra_v810(descricao)
         preco_unit = PRECO_POLVORA if insumo == 'polvora' else PRECO_EMBALAGEM_POR_UNIDADE if insumo == 'embalagem' else None
         if valor <= 0:
             if not preco_unit or qtd <= 0:
-                return await interaction.followup.send('❌ Informe valor total ou quantidade com preço conhecido.', ephemeral=True)
+                return await vdr_enviar_followup(interaction,'❌ Informe valor total ou quantidade com preço conhecido.', ephemeral=True)
             valor = int(qtd * preco_unit)
         if qtd <= 0 and preco_unit:
             qtd = int(valor / preco_unit)
@@ -4403,7 +4409,7 @@ class RegistrarCompraModal(discord.ui.Modal, title='💸 Registrar Lançamento')
                    any(r.id in (CARGO_01_ID, CARGO_02_ID) for r in interaction.user.roles))
         pool = await get_pool()
         if not pool:
-            return await interaction.followup.send('❌ PostgreSQL indisponível; compra não registrada.', ephemeral=True)
+            return await vdr_enviar_followup(interaction,'❌ PostgreSQL indisponível; compra não registrada.', ephemeral=True)
         try:
             async with pool.acquire() as conn:
                 async with conn.transaction():
@@ -4411,7 +4417,7 @@ class RegistrarCompraModal(discord.ui.Modal, title='💸 Registrar Lançamento')
                         conn, tipo, descricao, qtd, brinde, valor, interaction.user.id, is_dono)
         except Exception:
             logger.exception('❌ Erro no lançamento/estoque da compra %s', descricao)
-            return await interaction.followup.send('❌ Erro no lançamento; compra, estoque e caixa foram revertidos juntos.', ephemeral=True)
+            return await vdr_enviar_followup(interaction,'❌ Erro no lançamento; compra, estoque e caixa foram revertidos juntos.', ephemeral=True)
 
         estoque_info = f'📦 Estoque: +{fmt_num(total)} {tipo_insumo}\n' if tipo_insumo and total else ''
         if is_dono:
@@ -4427,7 +4433,7 @@ class RegistrarCompraModal(discord.ui.Modal, title='💸 Registrar Lançamento')
                     await canal.send(embed=embed)
                 except discord.HTTPException:
                     logger.exception('⚠️ Compra #%s salva, mas o log não foi enviado', compra_id)
-            await interaction.followup.send(f'✅ Compra #{compra_id} registrada, estoque atualizado e Caixa debitado!\n{estoque_info}', ephemeral=True)
+            await vdr_enviar_followup(interaction,f'✅ Compra #{compra_id} registrada, estoque atualizado e Caixa debitado!\n{estoque_info}', ephemeral=True)
             try:
                 await enviar_painel_registrar_compra()
                 await enviar_painel_caixa()
@@ -4447,7 +4453,7 @@ class RegistrarCompraModal(discord.ui.Modal, title='💸 Registrar Lançamento')
             embed.set_footer(text=f'VDR442 • COMPRA #{compra_id} • PATCH 001-B')
             canal = interaction.guild.get_channel(CANAL_COMPRAS_REEMBOLSO_ID)
             if not canal:
-                return await interaction.followup.send(
+                return await vdr_enviar_followup(interaction,
                     f'⚠️ Compra #{compra_id} e estoque registrados, mas o canal de reembolso não foi encontrado. Solicite conferência da gerência.', ephemeral=True)
             try:
                 msg = await canal.send(
@@ -4456,11 +4462,11 @@ class RegistrarCompraModal(discord.ui.Modal, title='💸 Registrar Lançamento')
                     view=ReembolsoView(compra_id, valor, descricao, interaction.user.mention))
                 async with pool.acquire() as conn:
                     await conn.execute('UPDATE compras SET reembolso_mensagem_id=$1 WHERE id=$2', str(msg.id), compra_id)
-                await interaction.followup.send(
+                await vdr_enviar_followup(interaction,
                     f'✅ Compra #{compra_id} registrada; reembolso pendente.\n{estoque_info}O estoque já foi atualizado.', ephemeral=True)
             except Exception:
                 logger.exception('❌ Compra #%s salva; falha ao publicar reembolso', compra_id)
-                await interaction.followup.send(
+                await vdr_enviar_followup(interaction,
                     f'⚠️ Compra #{compra_id} e estoque salvos, porém o card de reembolso NÃO foi publicado/vinculado. Avise a gerência; não refaça a compra.', ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -4506,7 +4512,7 @@ class RelatorioFinanceiroModal(discord.ui.Modal, title="📊 RELATÓRIO FINANCEI
             
             pool = await get_pool()
             if not pool:
-                await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+                await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
                 return
 
             async with pool.acquire() as conn:
@@ -4643,15 +4649,15 @@ class RelatorioFinanceiroModal(discord.ui.Modal, title="📊 RELATÓRIO FINANCEI
                     content=f"📊 **Relatório Financeiro** — `{self.data_inicio.value}` a `{self.data_fim.value}`",
                     file=arquivo
                 )
-                await interaction.followup.send(f"✅ Relatório financeiro gerado e enviado em {canal.mention}!\n*(As embalagens foram calculadas automaticamente com base nos lançamentos do período).*", ephemeral=True)
+                await vdr_enviar_followup(interaction,f"✅ Relatório financeiro gerado e enviado em {canal.mention}!\n*(As embalagens foram calculadas automaticamente com base nos lançamentos do período).*", ephemeral=True)
             else:
-                await interaction.followup.send("❌ Canal de relatório financeiro não encontrado!", ephemeral=True)
+                await vdr_enviar_followup(interaction,"❌ Canal de relatório financeiro não encontrado!", ephemeral=True)
                 
         except ValueError:
-            await interaction.followup.send("❌ **Formato de data inválido!** Use DD/MM/AAAA", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ **Formato de data inválido!** Use DD/MM/AAAA", ephemeral=True)
         except Exception as e:
             logger.error(f"ERRO RELATORIO FINANCEIRO: {e}")
-            await interaction.followup.send(f"❌ Erro ao gerar relatório: {str(e)}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ Erro ao gerar relatório: {str(e)}", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: RelatorioFinanceiroView
@@ -4850,14 +4856,14 @@ class AusenciaModal(discord.ui.Modal, title="📝 Solicitar Ausência"):
             data_inicio_naive = data_inicio_dt.replace(hour=0, minute=0, second=0)
             data_fim_naive = data_fim_dt.replace(hour=23, minute=59, second=59)
         except ValueError:
-            await interaction.followup.send("❌ Formato de data inválido!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Formato de data inválido!", ephemeral=True)
             return
         if data_fim_naive <= data_inicio_naive:
-            await interaction.followup.send("❌ A data de RETORNO deve ser **depois** da data de INÍCIO!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ A data de RETORNO deve ser **depois** da data de INÍCIO!", ephemeral=True)
             return
         ausencia_existente = await buscar_ausencia_por_user(interaction.user.id)
         if ausencia_existente:
-            await interaction.followup.send("❌ Você já possui uma ausência ativa!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Você já possui uma ausência ativa!", ephemeral=True)
             return
         dias_ausencia = (data_fim_naive - data_inicio_naive).days + 1
         if dias_ausencia >= 15:
@@ -4993,7 +4999,7 @@ class AusenciaUnificadoView(discord.ui.View):
     @discord.ui.button(label="🔄 Remover Ausência", style=discord.ButtonStyle.primary, custom_id="ausencia_remover", emoji="🔄")
     async def remover(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not pode_remover_ausencia(interaction.user):
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Você não tem permissão para remover ausências!\n"
                 "Apenas **Gerente, Cargo 01, Cargo 02 e Gerente Geral** podem usar este recurso.",
                 ephemeral=True
@@ -5001,10 +5007,10 @@ class AusenciaUnificadoView(discord.ui.View):
             return
         ausencias = await buscar_ausencias_ativas_db()
         if not ausencias:
-            await interaction.response.send_message("📭 Nenhuma ausência ativa no momento.", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"📭 Nenhuma ausência ativa no momento.", ephemeral=True)
             return
         view = RemoverAusenciaView(ausencias)
-        await interaction.response.send_message(
+        await vdr_enviar_resposta(interaction,
             "📋 Selecione o membro que **retornou antes do previsto**:\n"
             "O cargo ausente será removido imediatamente.",
             view=view, ephemeral=True
@@ -5131,7 +5137,7 @@ class LavagemModal(discord.ui.Modal, title="🧼 Iniciar Lavagem"):
             if valor_sujo <= 0:
                 raise ValueError
         except:
-            await interaction.followup.send("❌ **Valor inválido!** Digite um número positivo.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ **Valor inválido!** Digite um número positivo.", ephemeral=True)
             return
         taxa = 20
         valor_retorno = int(valor_sujo * 0.8)
@@ -5162,7 +5168,7 @@ class LavagemModal(discord.ui.Modal, title="🧼 Iniciar Lavagem"):
             "taxa": taxa,
             "msg_info": msg_info
         }
-        await interaction.followup.send(
+        await vdr_enviar_followup(interaction,
             f"✅ **Lavagem iniciada com sucesso!**\n"
             f"💰 Valor: {formatar_dinheiro(valor_sujo)}\n"
             f"💵 Retorno: {formatar_dinheiro(valor_retorno)}\n"
@@ -5184,9 +5190,9 @@ class ConfigurarTaxaModal(discord.ui.Modal, title="⚙️ Configurar Taxa de Lav
             t = safe_int(self.nova_taxa.value)
             if t < 0 or t > 100: raise ValueError
         except:
-            await interaction.followup.send("❌ Taxa inválida! Use um número de 0 a 100.", ephemeral=True); return
+            await vdr_enviar_followup(interaction,"❌ Taxa inválida! Use um número de 0 a 100.", ephemeral=True); return
         await salvar_taxa_lavagem_db(t, interaction.user.id)
-        await interaction.followup.send(f"✅ Taxa de lavagem alterada para **{t}%**.", ephemeral=True)
+        await vdr_enviar_followup(interaction,f"✅ Taxa de lavagem alterada para **{t}%**.", ephemeral=True)
         await enviar_painel_lavagem()
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -5246,10 +5252,10 @@ class ConfigurarTaxaModal(discord.ui.Modal, title="⚙️ Configurar Taxa de Lav
             t = safe_int(self.nova_taxa.value)
             if t < 0 or t > 100: raise ValueError
         except:
-            await interaction.followup.send("❌ Taxa inválida! Use um número de 0 a 100.", ephemeral=True); return
+            await vdr_enviar_followup(interaction,"❌ Taxa inválida! Use um número de 0 a 100.", ephemeral=True); return
         
         await salvar_taxa_lavagem_db(t, interaction.user.id)
-        await interaction.followup.send(f"✅ Taxa de lavagem alterada para **{t}%**.", ephemeral=True)
+        await vdr_enviar_followup(interaction,f"✅ Taxa de lavagem alterada para **{t}%**.", ephemeral=True)
         await enviar_painel_lavagem()
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: LavagemView
@@ -5277,7 +5283,7 @@ class LavagemView(discord.ui.View):
     @discord.ui.button(label="⚙️ Configurar Taxa", style=discord.ButtonStyle.secondary, custom_id="lavagem_config_taxa", emoji="⚙️", row=0)
     async def configurar_taxa(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not any(r.id in CARGOS_LIDERANCA + CARGOS_GERENCIA for r in interaction.user.roles) and not interaction.user.guild_permissions.administrator:
-            await interaction.response.send_message("❌ Apenas a Liderança/ADM podem mudar a taxa.", ephemeral=True); return
+            await vdr_enviar_resposta(interaction,"❌ Apenas a Liderança/ADM podem mudar a taxa.", ephemeral=True); return
         await interaction.response.send_modal(ConfigurarTaxaModal())
 
     # ────────────────────────────────────────────────────────────────────────────────
@@ -5286,12 +5292,12 @@ class LavagemView(discord.ui.View):
     @discord.ui.button(label="🧹 Limpar Sala", style=discord.ButtonStyle.danger, custom_id="lavagem_limpar", emoji="🧹", row=0)
     async def limpar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not pode_gerenciar_lavagem(interaction.user):
-            await interaction.response.send_message("❌ Você não tem permissão para limpar a sala!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Você não tem permissão para limpar a sala!", ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
         canal = interaction.guild.get_channel(CANAL_LAVAGEM_MEMBROS_ID)
         if not canal:
-            await interaction.followup.send("❌ Canal de lavagem não encontrado!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Canal de lavagem não encontrado!", ephemeral=True)
             return
         deletadas = 0
         async for msg in canal.history(limit=200):
@@ -5304,7 +5310,7 @@ class LavagemView(discord.ui.View):
         await limpar_lavagens_db()
         embed = vdr_next_embed(title="🧹 ── SALA LIMPA ── 🧹", description=f"✅ **{deletadas} mensagens deletadas!**", color=0x2ecc71, timestamp=agora())
         embed.set_footer(text=f"🛡 Vida Rasa 442 • Limpeza realizada por {interaction.user.display_name}", icon_url=bot.user.display_avatar.url if bot.user else None)
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: relatorio
@@ -5312,16 +5318,16 @@ class LavagemView(discord.ui.View):
     @discord.ui.button(label="📊 Gerar Relatório", style=discord.ButtonStyle.success, custom_id="lavagem_relatorio", emoji="📊", row=1)
     async def relatorio(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not pode_gerenciar_lavagem(interaction.user):
-            await interaction.response.send_message("❌ Você não tem permissão para gerar relatório!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Você não tem permissão para gerar relatório!", ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
         dados = await carregar_lavagens_db()
         if not dados:
-            await interaction.followup.send("📭 Nenhuma lavagem registrada.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"📭 Nenhuma lavagem registrada.", ephemeral=True)
             return
         canal = interaction.guild.get_channel(CANAL_RELATORIO_LAVAGEM_ID)
         if not canal:
-            await interaction.followup.send("❌ Canal de relatório não encontrado!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Canal de relatório não encontrado!", ephemeral=True)
             return
         total_sujo = sum(item["valor"] for item in dados)
         total_repassado = sum(item["liquido"] for item in dados)
@@ -5379,7 +5385,7 @@ class LavagemView(discord.ui.View):
         texto_resumo += "\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
         texto_resumo += f"💰 TOTAL A REPASSAR: {formatar_dinheiro(total_repassado)}"
         await canal.send(f"```yaml\n{texto_resumo}\n```")
-        await interaction.followup.send(
+        await vdr_enviar_followup(interaction,
             f"✅ **Relatório enviado com sucesso!**\n"
             f"📋 {total_lavagens} lavagens registradas\n"
             f"👥 {len(usuarios)} usuários envolvidos",
@@ -5392,12 +5398,12 @@ class LavagemView(discord.ui.View):
     @discord.ui.button(label="📩 Avisar TODOS no DM", style=discord.ButtonStyle.primary, custom_id="lavagem_dm", emoji="📩", row=1)
     async def avisar_todos(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not pode_gerenciar_lavagem(interaction.user):
-            await interaction.response.send_message("❌ Você não tem permissão para enviar DMs!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Você não tem permissão para enviar DMs!", ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
         dados = await carregar_lavagens_db()
         if not dados:
-            await interaction.followup.send("📭 Nenhuma lavagem registrada.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"📭 Nenhuma lavagem registrada.", ephemeral=True)
             return
         enviados = 0
         falhas = 0
@@ -5438,7 +5444,7 @@ class LavagemView(discord.ui.View):
             except:
                 falhas += 1
             await asyncio.sleep(1.5)
-        await interaction.followup.send(
+        await vdr_enviar_followup(interaction,
             f"✅ **DM enviada para {enviados} membros.**\n"
             f"❌ Falhas: {falhas}",
             ephemeral=True
@@ -6151,21 +6157,21 @@ class CadastrarLiveModal(discord.ui.Modal, title="🎥 Cadastrar Live"):
         plataforma = detectar_plataforma(novo_link)
         novo_canal = extrair_canal(novo_link)
         if not plataforma or not novo_canal:
-            await interaction.response.send_message("❌ Link inválido.", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Link inválido.", ephemeral=True)
             return
         for row in lives:
             if str(row["user_id"]) != str(interaction.user.id):
                 continue
             link_existente = row["link"]
             if extrair_canal(link_existente) == novo_canal and detectar_plataforma(link_existente) == plataforma:
-                await interaction.response.send_message(
+                await vdr_enviar_resposta(interaction,
                     f"❌ Você já cadastrou o canal **{novo_canal}** na plataforma **{plataforma}**!",
                     ephemeral=True
                 )
                 return
         await salvar_live_db(interaction.user.id, novo_link)
         embed = vdr_next_embed(title="✅ Live cadastrada!", description=f"{interaction.user.mention}\n📺 **{plataforma.upper()}** - {novo_link}", color=0x2ecc71)
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+        await vdr_enviar_resposta(interaction,embed=embed, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: PublicarLiveManualModal
@@ -6206,7 +6212,7 @@ class PublicarLiveManualModal(discord.ui.Modal, title="📢 PUBLICAR LIVE"):
             plataforma=plataforma.lower()
         )
         if resultado:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 f"✅ **LIVE PUBLICADA COM SUCESSO!**\n\n"
                 f"📺 **Plataforma:** {plataforma}\n"
                 f"🔗 **Link:** {link}\n"
@@ -6215,7 +6221,7 @@ class PublicarLiveManualModal(discord.ui.Modal, title="📢 PUBLICAR LIVE"):
                 ephemeral=True
             )
         else:
-            await interaction.response.send_message("❌ **ERRO AO PUBLICAR LIVE!**", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ **ERRO AO PUBLICAR LIVE!**", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: GerenciarLiveView
@@ -6238,7 +6244,7 @@ class GerenciarLiveView(discord.ui.View):
     @discord.ui.button(label="📝 Cadastrar/Atualizar Live", style=discord.ButtonStyle.primary, custom_id="cadastrar_live_manual", emoji="📝", row=0)
     async def cadastrar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if str(interaction.user.id) != str(self.user_id):
-            await interaction.response.send_message("❌ Apenas o dono desta live pode cadastrar/atualizar!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas o dono desta live pode cadastrar/atualizar!", ephemeral=True)
             return
         await interaction.response.send_modal(PublicarLiveManualModal(self.user_id, self.user_name))
 
@@ -6248,16 +6254,16 @@ class GerenciarLiveView(discord.ui.View):
     @discord.ui.button(label="📢 ANUNCIAR LIVE", style=discord.ButtonStyle.success, custom_id="anunciar_live_manual", emoji="📢", row=0)
     async def anunciar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if str(interaction.user.id) != str(self.user_id):
-            await interaction.response.send_message("❌ Apenas o dono desta live pode anunciar!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas o dono desta live pode anunciar!", ephemeral=True)
             return
         pool = await get_pool()
         if not pool:
-            await interaction.response.send_message("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
         async with pool.acquire() as conn:
             live = await conn.fetchrow("SELECT * FROM lives_manual WHERE user_id = $1 AND ativo = true", str(self.user_id))
         if not live:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ **Você não tem uma live cadastrada!**\n"
                 "Clique em 'Cadastrar/Atualizar Live' primeiro.",
                 ephemeral=True
@@ -6292,7 +6298,7 @@ class GerenciarLiveView(discord.ui.View):
         embed.set_footer(text=f"Live iniciada • {agora().strftime('%d/%m/%Y %H:%M')}")
         canal_divulgacao = interaction.guild.get_channel(CANAL_DIVULGACAO_LIVE_ID)
         if not canal_divulgacao:
-            await interaction.response.send_message("❌ Canal de divulgação não encontrado!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Canal de divulgação não encontrado!", ephemeral=True)
             return
         await safe_request(
             canal_divulgacao.send,
@@ -6301,7 +6307,7 @@ class GerenciarLiveView(discord.ui.View):
             allowed_mentions=discord.AllowedMentions(everyone=True)
         )
         await desativar_live_manual(live["id"])
-        await interaction.response.send_message(
+        await vdr_enviar_resposta(interaction,
             f"✅ **LIVE ANUNCIADA COM SUCESSO!**\n"
             f"📢 Anúncio enviado para <#{CANAL_DIVULGACAO_LIVE_ID}>",
             ephemeral=True
@@ -6313,19 +6319,19 @@ class GerenciarLiveView(discord.ui.View):
     @discord.ui.button(label="❌ Cancelar Live", style=discord.ButtonStyle.danger, custom_id="cancelar_live_manual", emoji="❌", row=0)
     async def cancelar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if str(interaction.user.id) != str(self.user_id):
-            await interaction.response.send_message("❌ Apenas o dono desta live pode cancelar!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas o dono desta live pode cancelar!", ephemeral=True)
             return
         pool = await get_pool()
         if not pool:
-            await interaction.response.send_message("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
         async with pool.acquire() as conn:
             live = await conn.fetchrow("SELECT id FROM lives_manual WHERE user_id = $1 AND ativo = true", str(self.user_id))
         if not live:
-            await interaction.response.send_message("❌ Você não tem uma live ativa para cancelar!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Você não tem uma live ativa para cancelar!", ephemeral=True)
             return
         await desativar_live_manual(live["id"])
-        await interaction.response.send_message(
+        await vdr_enviar_resposta(interaction,
             "✅ **Live cancelada com sucesso!**\n"
             "Você pode cadastrar uma nova live quando quiser.",
             ephemeral=True
@@ -6463,7 +6469,7 @@ class CadastrarLiveParaMembroModal(
     # ────────────────────────────────────────────────────────────────────────────
     async def on_submit(self, interaction: discord.Interaction):
         if not pode_cadastrar_live_de_membro(interaction):
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Somente o cargo **01** pode cadastrar "
                 "lives de outros membros.",
                 ephemeral=True
@@ -6489,7 +6495,7 @@ class CadastrarLiveParaMembroModal(
                 )
 
         except discord.NotFound:
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 "❌ Esse membro não está mais no servidor. "
                 "Cadastro cancelado.",
                 ephemeral=True
@@ -6502,7 +6508,7 @@ class CadastrarLiveParaMembroModal(
                 self.streamer_id
             )
 
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 "❌ Não foi possível consultar o membro. "
                 "Tente novamente.",
                 ephemeral=True
@@ -6510,7 +6516,7 @@ class CadastrarLiveParaMembroModal(
             return
 
         if membro.bot:
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 "❌ Não é permitido cadastrar live para bots.",
                 ephemeral=True
             )
@@ -6524,7 +6530,7 @@ class CadastrarLiveParaMembroModal(
         )
 
         if not novo_link:
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 "❌ Link inválido. Envie o link do **canal** "
                 "Twitch ou Kick, como "
                 "`https://kick.com/seucanal` ou "
@@ -6536,7 +6542,7 @@ class CadastrarLiveParaMembroModal(
         pool = await get_pool()
 
         if not pool:
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 "❌ Banco de dados indisponível. "
                 "Nada foi cadastrado.",
                 ephemeral=True
@@ -6605,7 +6611,7 @@ class CadastrarLiveParaMembroModal(
                 interaction.user.id
             )
 
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 "❌ Falha no PostgreSQL. Nenhum novo "
                 "cadastro foi confirmado.",
                 ephemeral=True
@@ -6616,7 +6622,7 @@ class CadastrarLiveParaMembroModal(
         # IMPEDIR CADASTROS DUPLICADOS
         # ────────────────────────────────────────────────────────────────────────
         if situacao == "ja_cadastrada":
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 f"ℹ️ O canal **{plataforma.upper()} / {canal}** "
                 f"já está cadastrado para {membro.mention}. "
                 "Não criei duplicata.",
@@ -6625,7 +6631,7 @@ class CadastrarLiveParaMembroModal(
             return
 
         if situacao == "vinculada_a_outro":
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 f"⚠️ Esse canal já está cadastrado para "
                 f"<@{outra_pessoa_id}>. Para não marcar "
                 "a pessoa errada, o cadastro anterior "
@@ -6667,7 +6673,7 @@ class CadastrarLiveParaMembroModal(
             color=0x2ECC71
         )
 
-        await interaction.followup.send(
+        await vdr_enviar_followup(interaction,
             embed=embed,
             ephemeral=True
         )
@@ -6698,7 +6704,7 @@ class SelecionarStreamerLiveSelect(discord.ui.UserSelect):
             interaction.user.id != self.autor_id
             or not pode_cadastrar_live_de_membro(interaction)
         ):
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Apenas quem iniciou o cadastro "
                 "com cargo 01 pode continuar.",
                 ephemeral=True
@@ -6718,7 +6724,7 @@ class SelecionarStreamerLiveSelect(discord.ui.UserSelect):
                 )
 
         except discord.NotFound:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Esse usuário não pertence ao servidor.",
                 ephemeral=True
             )
@@ -6730,7 +6736,7 @@ class SelecionarStreamerLiveSelect(discord.ui.UserSelect):
                 selecionado.id
             )
 
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Não foi possível validar "
                 "o membro selecionado.",
                 ephemeral=True
@@ -6738,7 +6744,7 @@ class SelecionarStreamerLiveSelect(discord.ui.UserSelect):
             return
 
         if membro.bot:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Selecione uma pessoa, não um bot.",
                 ephemeral=True
             )
@@ -6858,7 +6864,7 @@ class PainelLivesUnicoView(discord.ui.View):
             text="Sistema de Lives • VDR"
         )
 
-        await interaction.response.send_message(
+        await vdr_enviar_resposta(interaction,
             embed=embed,
             view=view,
             ephemeral=True
@@ -6880,14 +6886,14 @@ class PainelLivesUnicoView(discord.ui.View):
         button: discord.ui.Button
     ):
         if not pode_cadastrar_live_de_membro(interaction):
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Esse botão é exclusivo dos membros "
                 "com o cargo **01**.",
                 ephemeral=True
             )
             return
 
-        await interaction.response.send_message(
+        await vdr_enviar_resposta(interaction,
             "👑 **Cadastro em nome de outro membro**\n"
             "Escolha abaixo quem receberá os anúncios "
             "e o cargo 🔴 AO VIVO. "
@@ -7716,7 +7722,7 @@ async def criar_embed_bau_unificado():
     armas = [(str(item), int(qtd or 0)) for item, qtd in estoque.items()
              if (qtd or 0) > 0 and is_arma(str(item))]
     embed = vdr_next_embed(
-        title='📦 CONTROLE DE BAÚ  •  NEXT ROYAL',
+        title='📦 CONTROLE DE BAÚ  •  VIDA RASA 442',
         description=(
             '🟢 **ESTOQUE OPERACIONAL**  ·  Acesso aos membros\n'
             'Entradas, saídas e reconhecimento inteligente de itens.\n\n'
@@ -7781,20 +7787,20 @@ class BauCadastroInicialModal(discord.ui.Modal):
     async def on_submit(self, interaction):
         view = self.view_cadastro
         if interaction.user.id != view.usuario_id:
-            return await interaction.response.send_message('❌ Este cadastro pertence a outro membro.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Este cadastro pertence a outro membro.', ephemeral=True)
         if view.concluido or view.em_processamento:
-            return await interaction.response.send_message('⚠️ Esta solicitação já foi processada ou está em andamento.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'⚠️ Esta solicitação já foi processada ou está em andamento.', ephemeral=True)
         partes = [x.strip() for x in self.quantidades.value.splitlines() if x.strip()]
         if len(partes) != len(view.nao_cadastrados):
-            return await interaction.response.send_message(
+            return await vdr_enviar_resposta(interaction,
                 f'❌ Informe {len(view.nao_cadastrados)} quantidade(s), uma por linha, na ordem exibida.', ephemeral=True)
         iniciais = {}
         for (item, qtd_saida), texto in zip(view.nao_cadastrados.items(), partes):
             if not re.fullmatch(r'\d+', texto):
-                return await interaction.response.send_message(f'❌ Quantidade inválida para {item}: {texto}', ephemeral=True)
+                return await vdr_enviar_resposta(interaction,f'❌ Quantidade inválida para {item}: {texto}', ephemeral=True)
             inicial = int(texto)
             if inicial < qtd_saida or inicial > 2147483647:
-                return await interaction.response.send_message(
+                return await vdr_enviar_resposta(interaction,
                     f'❌ {item}: o estoque físico inicial precisa estar entre {qtd_saida} e 2.147.483.647.', ephemeral=True)
             iniciais[item] = inicial
         view.em_processamento = True
@@ -7805,11 +7811,11 @@ class BauCadastroInicialModal(discord.ui.Modal):
                 saldos_iniciais=iniciais, retornar_cadastros=True)
         except ValueError as e:
             view.em_processamento = False
-            return await interaction.followup.send(f'❌ {e} Nenhuma movimentação foi registrada.', ephemeral=True)
+            return await vdr_enviar_followup(interaction,f'❌ {e} Nenhuma movimentação foi registrada.', ephemeral=True)
         except Exception:
             view.em_processamento = False
             logger.exception('❌ Erro no cadastro inicial seguido de retirada do baú')
-            return await interaction.followup.send('❌ Falha no PostgreSQL. Nenhuma movimentação foi registrada.', ephemeral=True)
+            return await vdr_enviar_followup(interaction,'❌ Falha no PostgreSQL. Nenhuma movimentação foi registrada.', ephemeral=True)
         view.concluido = True
         try:
             if cadastros:
@@ -7824,7 +7830,7 @@ class BauCadastroInicialModal(discord.ui.Modal):
             logger.exception('⚠️ Movimentação salva; erro ao atualizar painel ou log')
         descricao = ', '.join(f'{nome}: {qtd} unidades' for nome, qtd in cadastros.items())
         resumo = '\n📥 Entrada cadastrada: ' + descricao if cadastros else '\n📦 Item já cadastrado por outro membro: saldo existente utilizado.'
-        await interaction.followup.send(
+        await vdr_enviar_followup(interaction,
             f'✅ Retirada registrada. {len(gravados)} item(ns) movimentados.{resumo}\n'
             '👤 Movimentações registradas com seu nome no histórico do baú.', ephemeral=True)
 
@@ -7843,9 +7849,9 @@ class BauCadastroInicialView(discord.ui.View):
     @discord.ui.button(label='📦 Informar quantidades', style=discord.ButtonStyle.primary)
     async def informar_quantidades(self, interaction, button):
         if interaction.user.id != self.usuario_id:
-            return await interaction.response.send_message('❌ Apenas quem iniciou a retirada pode continuar.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Apenas quem iniciou a retirada pode continuar.', ephemeral=True)
         if self.concluido or self.em_processamento:
-            return await interaction.response.send_message('⚠️ Solicitação já processada ou em andamento.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'⚠️ Solicitação já processada ou em andamento.', ephemeral=True)
         await interaction.response.send_modal(BauCadastroInicialModal(self))
 
 
@@ -7886,15 +7892,15 @@ class BauUnificadoModal(discord.ui.Modal):
             except (ValueError, TypeError) as e:
                 erros.append(f'{linha} ({e})')
         if not itens:
-            return await interaction.followup.send('❌ Nenhum item válido foi informado.', ephemeral=True)
+            return await vdr_enviar_followup(interaction,'❌ Nenhum item válido foi informado.', ephemeral=True)
         if erros:
-            return await interaction.followup.send(
+            return await vdr_enviar_followup(interaction,
                 '❌ Corrija estas linhas antes de tentar novamente: ' + ', '.join(erros[:10]), ephemeral=True)
         observacao = self.observacao.value.strip() if self.observacao.value else None
         nao_cadastrados = {nome: qtd for nome, qtd in itens.items() if nome not in estoque_atual}
         if self.tipo == 'saiu' and nao_cadastrados:
             if len(nao_cadastrados) > 20:
-                return await interaction.followup.send(
+                return await vdr_enviar_followup(interaction,
                     '❌ Informe no máximo 20 itens novos por vez.', ephemeral=True)
             linhas = [f'{i}. **{discord.utils.escape_markdown(nome)}** — retirada: **{qtd}**'
                       for i, (nome, qtd) in enumerate(nao_cadastrados.items(), 1)]
@@ -7905,17 +7911,17 @@ class BauUnificadoModal(discord.ui.Modal):
                        'a retirada automaticamente, registrando seu nome.\n'
                        '**Nenhuma movimentação foi realizada ainda.**')
             if len(texto) > 1900:
-                return await interaction.followup.send(
+                return await vdr_enviar_followup(interaction,
                     '❌ Muitos itens não cadastrados de uma vez. Divida em lotes menores.', ephemeral=True)
             view = BauCadastroInicialView(interaction.user.id, itens, nao_cadastrados, observacao)
-            return await interaction.followup.send(texto, view=view, ephemeral=True)
+            return await vdr_enviar_followup(interaction,texto, view=view, ephemeral=True)
         try:
             gravados = await processar_lote_bau_v810(self.tipo, itens, interaction.user.display_name, observacao)
         except ValueError as e:
-            return await interaction.followup.send(f'❌ {e}', ephemeral=True)
+            return await vdr_enviar_followup(interaction,f'❌ {e}', ephemeral=True)
         except Exception:
             logger.exception('❌ Erro ao registrar lote no baú')
-            return await interaction.followup.send('❌ Falha no PostgreSQL. Nenhuma movimentação foi gravada.', ephemeral=True)
+            return await vdr_enviar_followup(interaction,'❌ Falha no PostgreSQL. Nenhuma movimentação foi gravada.', ephemeral=True)
         try:
             await enviar_log_bau_v810(interaction.guild, self.tipo, interaction.user.display_name, gravados, observacao)
             embed = await criar_embed_bau_unificado()
@@ -7923,7 +7929,7 @@ class BauUnificadoModal(discord.ui.Modal):
         except Exception:
             logger.exception('⚠️ Lote do baú salvo; falha ao atualizar painel/log')
         aviso = ('\n🤖 Correções: ' + '; '.join(reconhecidos[:5])) if reconhecidos else ''
-        await interaction.followup.send(f'✅ {len(gravados)} item(ns) registrados com sucesso. Estoque atualizado.{aviso}', ephemeral=True)
+        await vdr_enviar_followup(interaction,f'✅ {len(gravados)} item(ns) registrados com sucesso. Estoque atualizado.{aviso}', ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: ConfirmarZerarBauView
@@ -7947,13 +7953,13 @@ class ConfirmarZerarBauView(discord.ui.View):
         is_admin = interaction.user.guild_permissions.administrator
         is_01 = any(r.id == CARGO_01_ID for r in interaction.user.roles)
         if not is_admin and not is_01:
-            await interaction.response.send_message("❌ Apenas o **01** ou **ADM** podem fazer isso!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas o **01** ou **ADM** podem fazer isso!", ephemeral=True)
             return
 
         await interaction.response.defer(ephemeral=True)
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
 
         try:
@@ -7973,7 +7979,7 @@ class ConfirmarZerarBauView(discord.ui.View):
                 timestamp=agora()
             )
             embed.set_footer(text=f"🛡 VDR 442 • Zerado por {interaction.user.display_name}")
-            await interaction.followup.send(embed=embed, ephemeral=True)
+            await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
             
             try:
                 await interaction.message.delete()
@@ -7982,14 +7988,14 @@ class ConfirmarZerarBauView(discord.ui.View):
 
         except Exception as e:
             logger.error(f"❌ Erro ao zerar baú: {e}")
-            await interaction.followup.send(f"❌ Erro ao zerar o baú: `{str(e)[:150]}`", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ Erro ao zerar o baú: `{str(e)[:150]}`", ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: cancelar
     # ────────────────────────────────────────────────────────────────────────────────
     @discord.ui.button(label="❌ CANCELAR", style=discord.ButtonStyle.secondary, custom_id="cancel_zerar_bau")
     async def cancelar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message("❌ Ação cancelada. O baú está a salvo.", ephemeral=True)
+        await vdr_enviar_resposta(interaction,"❌ Ação cancelada. O baú está a salvo.", ephemeral=True)
         try:
             await interaction.message.delete()
         except:
@@ -8034,7 +8040,7 @@ class BauUnificadoView(discord.ui.View):
         is_01 = any(r.id == CARGO_01_ID for r in interaction.user.roles)
         
         if not is_admin and not is_01:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ **Apenas o Dono do Morro (01) ou ADM podem zerar o baú!**", 
                 ephemeral=True
             )
@@ -8051,7 +8057,7 @@ class BauUnificadoView(discord.ui.View):
             timestamp=agora()
         )
         view = ConfirmarZerarBauView()
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        await vdr_enviar_resposta(interaction,embed=embed, view=view, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: enviar_ou_atualizar_painel_bau
@@ -9082,25 +9088,25 @@ class SelecionarAcaoView(discord.ui.View):
                 categoria = ACAO_PARA_CATEGORIA.get(acao_tipo, "Desconhecida")
                 dados_categoria = CATEGORIAS_ACOES.get(categoria, {})
                 limite_texto = str(dados_categoria.get("limite", "?"))
-            await interaction.followup.send(f"❌ **Limite semanal atingido!**\n📊 Limite: **{limite_texto}**\n📌 Ação: **{acao_tipo}**", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ **Limite semanal atingido!**\n📊 Limite: **{limite_texto}**\n📌 Ação: **{acao_tipo}**", ephemeral=True)
             return
 
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
 
         acao_id, segundos_restantes, erro_cadastro = await criar_acao_com_cooldown_v818(acao_tipo, interaction.user.id)
         if segundos_restantes:
             minutos, segundos = divmod(segundos_restantes + 59, 60)
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 f"⏳ **{acao_tipo}** está em cooldown.\n"
                 f"A mesma ação só pode ser puxada novamente após 1 hora.\n"
                 f"**Tempo restante:** {minutos} minuto(s).", ephemeral=True
             )
             return
         if not acao_id:
-            await interaction.followup.send(f"❌ {erro_cadastro or 'Não foi possível registrar a ação.'}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ {erro_cadastro or 'Não foi possível registrar a ação.'}", ephemeral=True)
             return
         regras_data = REGRAS_ACOES.get(acao_tipo, {"regras": ["📌 Regras não definidas para esta ação."]})
         regras = regras_data.get("regras", [])
@@ -9196,13 +9202,13 @@ class SelecionarAcaoView(discord.ui.View):
             msg = await canal.send(embed=embed, view=view)
             await BotaoPersistente.salvar_botao(msg.id, canal.id, "acao", {"acao_id": acao_id, "criador_id": interaction.user.id})
             acoes_ativas[acao_id] = {"embed": embed, "criador_id": interaction.user.id}
-            await interaction.followup.send(f"✅ Ação **{acao_tipo}** criada com sucesso!", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"✅ Ação **{acao_tipo}** criada com sucesso!", ephemeral=True)
             try:
                 await interaction.message.delete()
             except:
                 pass
         else:
-            await interaction.followup.send("❌ Canal de escalações não encontrado!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Canal de escalações não encontrado!", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: AcaoView
@@ -9225,26 +9231,26 @@ class AcaoView(discord.ui.View):
     @discord.ui.button(label="✅ Participar", style=discord.ButtonStyle.success, custom_id="acao_participar", emoji="✅", row=0)
     async def participar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not any(role.id in CARGOS_PERMITIDOS_ESCALACAO for role in interaction.user.roles):
-            await interaction.response.send_message("❌ Você não tem permissão para participar de ações!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Você não tem permissão para participar de ações!", ephemeral=True)
             return
         pool = await get_pool()
         if not pool:
-            await interaction.response.send_message("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
         async with pool.acquire() as conn:
             status = await conn.fetchval("SELECT status FROM acoes_semana WHERE id=$1", self.acao_id)
             if status != "aberta":
-                await interaction.response.send_message("❌ Esta ação já foi concluída ou cancelada!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Esta ação já foi concluída ou cancelada!", ephemeral=True)
                 return
             ja_participa = await conn.fetchval("SELECT 1 FROM participantes_acoes WHERE acao_id=$1 AND user_id=$2", self.acao_id, str(interaction.user.id))
             if ja_participa:
-                await interaction.response.send_message("⚠️ Você já está participando!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"⚠️ Você já está participando!", ephemeral=True)
                 return
             await conn.execute("INSERT INTO participantes_acoes (acao_id, user_id) VALUES ($1, $2)", self.acao_id, str(interaction.user.id))
             participantes = await conn.fetch("SELECT user_id FROM participantes_acoes WHERE acao_id=$1", self.acao_id)
             acao = await conn.fetchrow("SELECT tipo, autor FROM acoes_semana WHERE id=$1", self.acao_id)
         await self.atualizar_embed(interaction, participantes, acao)
-        await interaction.response.send_message(f"✅ Você se inscreveu na ação **{acao['tipo']}**!", ephemeral=True)
+        await vdr_enviar_resposta(interaction,f"✅ Você se inscreveu na ação **{acao['tipo']}**!", ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: sair
@@ -9253,22 +9259,22 @@ class AcaoView(discord.ui.View):
     async def sair(self, interaction: discord.Interaction, button: discord.ui.Button):
         pool = await get_pool()
         if not pool:
-            await interaction.response.send_message("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
         async with pool.acquire() as conn:
             status = await conn.fetchval("SELECT status FROM acoes_semana WHERE id=$1", self.acao_id)
             if status != "aberta":
-                await interaction.response.send_message("❌ Esta ação já foi concluída ou cancelada!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Esta ação já foi concluída ou cancelada!", ephemeral=True)
                 return
             participa = await conn.fetchval("SELECT 1 FROM participantes_acoes WHERE acao_id=$1 AND user_id=$2", self.acao_id, str(interaction.user.id))
             if not participa:
-                await interaction.response.send_message("⚠️ Você não está participando desta ação!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"⚠️ Você não está participando desta ação!", ephemeral=True)
                 return
             await conn.execute("DELETE FROM participantes_acoes WHERE acao_id = $1 AND user_id = $2", self.acao_id, str(interaction.user.id))
             participantes = await conn.fetch("SELECT user_id FROM participantes_acoes WHERE acao_id=$1", self.acao_id)
             acao = await conn.fetchrow("SELECT tipo, autor FROM acoes_semana WHERE id=$1", self.acao_id)
         await self.atualizar_embed(interaction, participantes, acao)
-        await interaction.response.send_message(f"✅ Você saiu da ação **{acao['tipo']}**!", ephemeral=True)
+        await vdr_enviar_resposta(interaction,f"✅ Você saiu da ação **{acao['tipo']}**!", ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: cancelar_acao
@@ -9278,17 +9284,17 @@ class AcaoView(discord.ui.View):
         is_criador = interaction.user.id == self.criador_id
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID] for r in interaction.user.roles)
         if not is_criador and not is_gerente:
-            await interaction.response.send_message("❌ Apenas o criador ou gerentes podem cancelar a ação!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas o criador ou gerentes podem cancelar a ação!", ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
         async with pool.acquire() as conn:
             status = await conn.fetchval("SELECT status FROM acoes_semana WHERE id=$1", self.acao_id)
             if status != "aberta":
-                await interaction.followup.send("❌ Esta ação já foi concluída ou cancelada!", ephemeral=True)
+                await vdr_enviar_followup(interaction,"❌ Esta ação já foi concluída ou cancelada!", ephemeral=True)
                 return
             await conn.execute("UPDATE acoes_semana SET status='cancelada' WHERE id=$1", self.acao_id)
             acao = await conn.fetchrow("SELECT tipo FROM acoes_semana WHERE id=$1", self.acao_id)
@@ -9308,7 +9314,7 @@ class AcaoView(discord.ui.View):
             logger.error(f"❌ Erro ao auditar cancelamento de ação: {e}")
 
         await interaction.message.delete()
-        await interaction.followup.send(f"✅ Ação **{acao['tipo']}** cancelada e removida!", ephemeral=True)
+        await vdr_enviar_followup(interaction,f"✅ Ação **{acao['tipo']}** cancelada e removida!", ephemeral=True)
         await enviar_painel_acoes(interaction.guild)
 
     # ────────────────────────────────────────────────────────────────────────────────
@@ -9319,18 +9325,18 @@ class AcaoView(discord.ui.View):
         is_criador = interaction.user.id == self.criador_id
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID] for r in interaction.user.roles)
         if not is_criador and not is_gerente:
-            await interaction.response.send_message("❌ Apenas o criador ou gerentes podem concluir!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas o criador ou gerentes podem concluir!", ephemeral=True)
             return
 
         pool = await get_pool()
         if not pool:
-            await interaction.response.send_message("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
 
         async with pool.acquire() as conn:
             status = await conn.fetchval("SELECT status FROM acoes_semana WHERE id=$1", self.acao_id)
             if status != "aberta":
-                await interaction.response.send_message("❌ Esta ação já foi concluída ou cancelada!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Esta ação já foi concluída ou cancelada!", ephemeral=True)
                 return
 
             acao = await conn.fetchrow("SELECT tipo, autor FROM acoes_semana WHERE id=$1", self.acao_id)
@@ -9354,9 +9360,9 @@ class AcaoView(discord.ui.View):
                 if canal_relatorio:
                     await canal_relatorio.send(embed=embed_relatorio)
                     await interaction.message.delete()
-                    await interaction.followup.send(f"✅ Helicrash **{acao['tipo']}** registrado!", ephemeral=True)
+                    await vdr_enviar_followup(interaction,f"✅ Helicrash **{acao['tipo']}** registrado!", ephemeral=True)
                 else:
-                    await interaction.followup.send("❌ Canal de relatório não encontrado!", ephemeral=True)
+                    await vdr_enviar_followup(interaction,"❌ Canal de relatório não encontrado!", ephemeral=True)
 
                 await enviar_painel_acoes(interaction.guild)
                 return
@@ -9410,14 +9416,14 @@ class AcaoView(discord.ui.View):
             if canal_relatorio:
                 msg = await canal_relatorio.send(embed=embed_relatorio, view=view)
                 await interaction.message.delete()
-                await interaction.followup.send(
+                await vdr_enviar_followup(interaction,
                     f"✅ **Escalação concluída!**\n"
                     f"👥 {len(lista_final)} participantes registrados\n"
                     f"📌 Use o botão **➕ Adicionar Participantes** para incluir mais.",
                     ephemeral=True
                 )
             else:
-                await interaction.followup.send("❌ Canal de relatório não encontrado!", ephemeral=True)
+                await vdr_enviar_followup(interaction,"❌ Canal de relatório não encontrado!", ephemeral=True)
 
             await enviar_painel_acoes(interaction.guild)
 
@@ -9492,7 +9498,7 @@ class AdicionarParticipantesManualModal(discord.ui.Modal, title="📝 ADICIONAR 
         await interaction.response.defer(ephemeral=True)
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
         try:
             async with pool.acquire() as conn:
@@ -9560,19 +9566,19 @@ class AdicionarParticipantesManualModal(discord.ui.Modal, title="📝 ADICIONAR 
                         await self.mensagem_original.delete()
                     except:
                         pass
-                    await interaction.followup.send(
+                    await vdr_enviar_followup(interaction,
                         f"✅ **Escalação concluída!**\n"
                         f"👥 {len(lista_final)} participantes registrados",
                         ephemeral=True
                     )
                 else:
-                    await interaction.followup.send("❌ Canal de relatório não encontrado!", ephemeral=True)
+                    await vdr_enviar_followup(interaction,"❌ Canal de relatório não encontrado!", ephemeral=True)
 
                 await enviar_painel_acoes(interaction.guild)
 
         except Exception as e:
             logger.error(f"❌ Erro ao concluir ação: {e}")
-            await interaction.followup.send(f"❌ Erro ao concluir ação: {str(e)[:100]}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ Erro ao concluir ação: {str(e)[:100]}", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: RelatorioAcaoView
@@ -9606,7 +9612,7 @@ class RelatorioAcaoView(discord.ui.View):
             is_criador = False
 
         if not is_gerente and not is_admin and not is_criador:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ **Apenas Gerentes, Cargo 01, Cargo 02, ADM ou o criador da ação podem adicionar participantes!**",
                 ephemeral=True
             )
@@ -9616,7 +9622,7 @@ class RelatorioAcaoView(discord.ui.View):
             async with pool.acquire() as conn:
                 acao = await conn.fetchrow("SELECT resultado FROM acoes_semana WHERE id=$1", self.acao_id)
                 if acao and acao["resultado"] in ["ganhou", "perdeu"]:
-                    await interaction.response.send_message(
+                    await vdr_enviar_resposta(interaction,
                         "❌ **Esta ação já foi finalizada!** Não é possível adicionar mais participantes.",
                         ephemeral=True
                     )
@@ -9643,7 +9649,7 @@ class RelatorioAcaoView(discord.ui.View):
             is_criador = False
 
         if not is_gerente and not is_admin and not is_criador:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ **Apenas Gerentes, Cargo 01, Cargo 02, ADM ou o criador da ação podem finalizar!**",
                 ephemeral=True
             )
@@ -9653,7 +9659,7 @@ class RelatorioAcaoView(discord.ui.View):
             async with pool.acquire() as conn:
                 acao = await conn.fetchrow("SELECT resultado FROM acoes_semana WHERE id=$1", self.acao_id)
                 if acao and acao["resultado"] in ["ganhou", "perdeu"]:
-                    await interaction.response.send_message(
+                    await vdr_enviar_resposta(interaction,
                         "❌ **Esta ação já foi finalizada!**",
                         ephemeral=True
                     )
@@ -9679,7 +9685,7 @@ class RelatorioAcaoView(discord.ui.View):
             is_criador = False
 
         if not is_gerente and not is_admin and not is_criador:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ **Apenas Gerentes, Cargo 01, Cargo 02, ADM ou o criador da ação podem finalizar!**",
                 ephemeral=True
             )
@@ -9689,7 +9695,7 @@ class RelatorioAcaoView(discord.ui.View):
             async with pool.acquire() as conn:
                 acao = await conn.fetchrow("SELECT resultado FROM acoes_semana WHERE id=$1", self.acao_id)
                 if acao and acao["resultado"] in ["ganhou", "perdeu"]:
-                    await interaction.response.send_message(
+                    await vdr_enviar_resposta(interaction,
                         "❌ **Esta ação já foi finalizada!**",
                         ephemeral=True
                     )
@@ -9727,13 +9733,13 @@ class AdicionarParticipantesRelatorioModal(discord.ui.Modal, title="📝 ADICION
         await interaction.response.defer(ephemeral=True)
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
         try:
             async with pool.acquire() as conn:
                 acao = await conn.fetchrow("SELECT resultado FROM acoes_semana WHERE id=$1", self.acao_id)
                 if acao and acao["resultado"] in ["ganhou", "perdeu"]:
-                    await interaction.followup.send(
+                    await vdr_enviar_followup(interaction,
                         "❌ **Esta ação já foi finalizada!** Não é possível adicionar mais participantes.",
                         ephemeral=True
                     )
@@ -9744,7 +9750,7 @@ class AdicionarParticipantesRelatorioModal(discord.ui.Modal, title="📝 ADICION
                     nomes_manuais = [nome.strip() for nome in self.participantes.value.split('\n') if nome.strip()]
 
                 if not nomes_manuais:
-                    await interaction.followup.send("❌ **Nenhum nome informado!**", ephemeral=True)
+                    await vdr_enviar_followup(interaction,"❌ **Nenhum nome informado!**", ephemeral=True)
                     return
 
                 for nome in nomes_manuais:
@@ -9797,7 +9803,7 @@ class AdicionarParticipantesRelatorioModal(discord.ui.Modal, title="📝 ADICION
 
             await self.mensagem_original.edit(embed=embed)
 
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 f"✅ **{len(nomes_manuais)} participantes adicionados!**\n"
                 f"👥 {len(lista_final)} participantes no total.",
                 ephemeral=True
@@ -9805,7 +9811,7 @@ class AdicionarParticipantesRelatorioModal(discord.ui.Modal, title="📝 ADICION
 
         except Exception as e:
             logger.error(f"❌ Erro ao adicionar participantes: {e}")
-            await interaction.followup.send(f"❌ Erro ao adicionar participantes: {str(e)[:100]}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ Erro ao adicionar participantes: {str(e)[:100]}", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: ResultadoAcaoView
@@ -9829,14 +9835,14 @@ class ResultadoAcaoView(discord.ui.View):
     async def ganhou(self, interaction: discord.Interaction, button):
         pool = await get_pool()
         if not pool:
-            await interaction.response.send_message("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
         async with pool.acquire() as conn:
             acao = await conn.fetchrow("SELECT autor FROM acoes_semana WHERE id=$1", self.acao_id)
         is_autor = str(interaction.user.id) == acao["autor"]
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID] for r in interaction.user.roles)
         if not is_autor and not is_gerente:
-            await interaction.response.send_message("❌ Sem permissão!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Sem permissão!", ephemeral=True)
             return
         await interaction.response.send_modal(ResultadoGanhouModal(self.acao_id, self.mensagem_original))
 
@@ -9847,14 +9853,14 @@ class ResultadoAcaoView(discord.ui.View):
     async def perdeu(self, interaction: discord.Interaction, button):
         pool = await get_pool()
         if not pool:
-            await interaction.response.send_message("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
         async with pool.acquire() as conn:
             acao = await conn.fetchrow("SELECT autor FROM acoes_semana WHERE id=$1", self.acao_id)
         is_autor = str(interaction.user.id) == acao["autor"]
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID] for r in interaction.user.roles)
         if not is_autor and not is_gerente:
-            await interaction.response.send_message("❌ Sem permissão!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Sem permissão!", ephemeral=True)
             return
         await interaction.response.send_modal(ResultadoPerdeuModal(self.acao_id, self.mensagem_original))
 
@@ -9889,12 +9895,12 @@ class ResultadoGanhouModal(discord.ui.Modal, title="🎉 Resultado - GANHOU"):
             if valor_total <= 0:
                 raise ValueError
         except:
-            await interaction.followup.send("❌ Valor inválido!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Valor inválido!", ephemeral=True)
             return
 
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
 
         async with pool.acquire() as conn:
@@ -9907,7 +9913,7 @@ class ResultadoGanhouModal(discord.ui.Modal, title="🎉 Resultado - GANHOU"):
                     acao["tipo"], self.acao_id
                 )
                 if qtd_feita >= limite:
-                    await interaction.followup.send(
+                    await vdr_enviar_followup(interaction,
                         f"❌ Ação **{acao['tipo']}** já atingiu o limite semanal de **{limite}** vitória(s)!",
                         ephemeral=True
                     )
@@ -10085,7 +10091,7 @@ class ResultadoGanhouModal(discord.ui.Modal, title="🎉 Resultado - GANHOU"):
             total_atual = await buscar_total_soldado()
             msg_extra = f"\n\n⚔️ **Soldados que receberam:** {len(membros_soldados)}\n💵 **Somado no total coletivo:** {formatar_dinheiro(total_para_soldados)}\n📊 **Progresso da meta coletiva:** {formatar_dinheiro(total_atual)} / {formatar_dinheiro(meta_soldado)}"
 
-        await interaction.followup.send(
+        await vdr_enviar_followup(interaction,
             f"✅ **Ação registrada como GANHA!**\n"
             f"💰 Valor total: {formatar_dinheiro(valor_total)}\n"
             f"👥 Dividido entre {total_participantes} participantes\n"
@@ -10116,14 +10122,14 @@ class ResultadoPerdeuModal(discord.ui.Modal, title="💀 Resultado - PERDEU"):
     # ────────────────────────────────────────────────────────────────────────────────
     async def on_submit(self, interaction: discord.Interaction):
         if self.confirmacao.value.strip().upper() != "CONFIRMAR":
-            await interaction.response.send_message("❌ Confirmação incorreta!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Confirmação incorreta!", ephemeral=True)
             return
 
         await interaction.response.defer(ephemeral=True)
 
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
 
         async with pool.acquire() as conn:
@@ -10200,7 +10206,7 @@ class ResultadoPerdeuModal(discord.ui.Modal, title="💀 Resultado - PERDEU"):
 
         await enviar_painel_acoes(interaction.guild)
         
-        await interaction.followup.send(
+        await vdr_enviar_followup(interaction,
             f"✅ **Ação registrada como PERDIDA!**\n"
             f"💀 Nenhum valor foi gerado.",
             ephemeral=True
@@ -10226,7 +10232,7 @@ class PainelAcoesView(discord.ui.View):
     async def acoes_complexo(self, interaction: discord.Interaction, button):
         await interaction.response.defer(ephemeral=True)
         view = SelecionarAcaoView(ACOES_COMPLEXO, "ESCOLHA A AÇÃO DO COMPLEXO", "🏙️")
-        await interaction.followup.send("**🏙️ Selecione a ação do Complexo:**", view=view, ephemeral=True)
+        await vdr_enviar_followup(interaction,"**🏙️ Selecione a ação do Complexo:**", view=view, ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: acoes_bahamas
@@ -10235,7 +10241,7 @@ class PainelAcoesView(discord.ui.View):
     async def acoes_bahamas(self, interaction: discord.Interaction, button):
         await interaction.response.defer(ephemeral=True)
         view = SelecionarAcaoView(ACOES_BAHAMAS, "ESCOLHA A AÇÃO DE BAHAMAS", "🏝️")
-        await interaction.followup.send("**🏝️ Selecione a ação de Bahamas:**", view=view, ephemeral=True)
+        await vdr_enviar_followup(interaction,"**🏝️ Selecione a ação de Bahamas:**", view=view, ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: acoes_helicrash
@@ -10244,7 +10250,7 @@ class PainelAcoesView(discord.ui.View):
     async def acoes_helicrash(self, interaction: discord.Interaction, button):
         await interaction.response.defer(ephemeral=True)
         view = SelecionarAcaoView(ACOES_HELICRASH, "ESCOLHA O HELICRASH", "🚁")
-        await interaction.followup.send("**🚁 Selecione o Helicrash:**", view=view, ephemeral=True)
+        await vdr_enviar_followup(interaction,"**🚁 Selecione o Helicrash:**", view=view, ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: reset
@@ -10256,7 +10262,7 @@ class PainelAcoesView(discord.ui.View):
         is_admin = interaction.user.guild_permissions.administrator
 
         if not is_gerente and not is_admin:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ **Apenas Gerentes, Cargo 01, Cargo 02 e ADM podem resetar as ações!**",
                 ephemeral=True
             )
@@ -10277,7 +10283,7 @@ class PainelAcoesView(discord.ui.View):
             timestamp=agora()
         )
         embed.set_footer(text="Vida Rasa 442 • Reset de Ações")
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        await vdr_enviar_resposta(interaction,embed=embed, view=view, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: ConfirmarResetAcoesView
@@ -10300,7 +10306,7 @@ class ConfirmarResetAcoesView(discord.ui.View):
         await interaction.response.defer(ephemeral=True)
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
         try:
             total_acoes = 0
@@ -10351,17 +10357,17 @@ class ConfirmarResetAcoesView(discord.ui.View):
                 timestamp=agora()
             )
             embed.set_footer(text=f"Reset realizado por {interaction.user.display_name}")
-            await interaction.followup.send(embed=embed, ephemeral=True)
+            await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
         except Exception as e:
             logger.error(f"❌ Erro ao resetar ações: {e}")
-            await interaction.followup.send(f"❌ **Erro ao resetar ações:** {str(e)[:100]}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ **Erro ao resetar ações:** {str(e)[:100]}", ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: cancelar
     # ────────────────────────────────────────────────────────────────────────────────
     @discord.ui.button(label="❌ CANCELAR", style=discord.ButtonStyle.secondary, custom_id="cancelar_reset_acoes", emoji="❌")
     async def cancelar(self, interaction: discord.Interaction, button):
-        await interaction.response.send_message("❌ **Reset cancelado.**", ephemeral=True)
+        await vdr_enviar_resposta(interaction,"❌ **Reset cancelado.**", ephemeral=True)
         try:
             await interaction.message.delete()
         except:
@@ -10488,7 +10494,7 @@ async def enviar_painel_acoes(guild):
     qtd_heli = sum(feitas.get(a,0) for a in helicrash['acoes'])
 
     embed = vdr_next_embed(
-        title='⚔️ CENTRAL DE AÇÕES  •  NEXT ROYAL',
+        title='⚔️ CENTRAL DE AÇÕES  •  VIDA RASA 442',
         description=(
             '🟢 **CENTRAL TÁTICA ATIVA**  ·  Todos os membros\n'
             '⏱️ **Cooldown:** 60 minutos por ação (Helicrash mantém sua regra).\n'
@@ -11907,7 +11913,7 @@ async def verificar_estoque_suficiente(tipo, pacotes_necessarios):
 async def criar_embed_entrega(interaction, pedido_numero, entrega_atual, total_entregas, pt, sub, org_nome, config, observacoes, entrega_id=None, vendedor_id=None, grupo=None, entregas_lista=None):
     canal = interaction.guild.get_channel(CANAL_ENCOMENDAS_ID)
     if not canal:
-        await interaction.followup.send("❌ Canal de encomendas não encontrado!", ephemeral=True)
+        await vdr_enviar_followup(interaction,"❌ Canal de encomendas não encontrado!", ephemeral=True)
         return
     
     cor = config.get("cor", 0xE67E22)
@@ -12079,7 +12085,7 @@ class ConfirmarDoacaoView(discord.ui.View):
 
         await self.mensagem_original.edit(embed=embed, view=view)
         
-        await interaction.followup.send("✅ **Pedido transformado em doação!**\nAgora apenas o botão **'✅ Entregue'** está ativo.", ephemeral=True)
+        await vdr_enviar_followup(interaction,"✅ **Pedido transformado em doação!**\nAgora apenas o botão **'✅ Entregue'** está ativo.", ephemeral=True)
         await enviar_painel_vendas()
 
     # ────────────────────────────────────────────────────────────────────────────────
@@ -12087,7 +12093,7 @@ class ConfirmarDoacaoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     @discord.ui.button(label="❌ Cancelar", style=discord.ButtonStyle.secondary, custom_id="confirmar_doacao_nao")
     async def cancelar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message("❌ Ação cancelada. O valor do pedido foi mantido.", ephemeral=True)
+        await vdr_enviar_resposta(interaction,"❌ Ação cancelada. O valor do pedido foi mantido.", ephemeral=True)
         try:
             await interaction.message.delete()
         except:
@@ -12514,11 +12520,11 @@ class TransferenciaValorModalV840(discord.ui.Modal, title='🏦 Preparar transfe
     async def on_submit(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
         if str(interaction.user.id) != self.usuario_id:
-            await interaction.followup.send('❌ Essa seleção pertence a outra pessoa.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Essa seleção pertence a outra pessoa.', ephemeral=True)
             return
         pool = await get_pool()
         if pool is None:
-            await interaction.followup.send('❌ Banco indisponível.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Banco indisponível.', ephemeral=True)
             return
         try:
             async with pool.acquire() as conn:
@@ -12559,7 +12565,7 @@ class TransferenciaValorModalV840(discord.ui.Modal, title='🏦 Preparar transfe
                             (usuario_id, selecao, valor)
                         VALUES ($1,$2::jsonb,$3)
                     ''', self.usuario_id, json.dumps(validas), valor)
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 f'📸 **Envie agora o print da transferência neste canal.**\n'
                 f'🏦 Valor informado: **{formatar_valor_repasses_v840(valor)}**\n'
                 'O comprovante será arquivado em **Pedidos Finalizados**, '
@@ -12567,10 +12573,10 @@ class TransferenciaValorModalV840(discord.ui.Modal, title='🏦 Preparar transfe
                 'A solicitação expira em **2 horas**; se precisar, use **Cancelar envio**.',
                 ephemeral=True)
         except (ValueError, asyncpg.UniqueViolationError) as exc:
-            await interaction.followup.send(f'⚠️ {exc}', ephemeral=True)
+            await vdr_enviar_followup(interaction,f'⚠️ {exc}', ephemeral=True)
         except Exception:
             logger.exception('❌ Preparar lote de transferências')
-            await interaction.followup.send('❌ Não foi possível preparar o envio. Nenhum saldo foi alterado.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Não foi possível preparar o envio. Nenhum saldo foi alterado.', ephemeral=True)
 
 
 # ───────────────────────────────────────────────────────────────────────────────
@@ -12597,7 +12603,7 @@ class SelecionarPendenciasTransferenciaV840(discord.ui.Select):
     # ───────────────────────────────────────────────────────────────────────────
     async def callback(self, interaction: discord.Interaction):
         if str(interaction.user.id) != self.usuario_id:
-            await interaction.response.send_message('❌ Esta lista não pertence a você.', ephemeral=True)
+            await vdr_enviar_resposta(interaction,'❌ Esta lista não pertence a você.', ephemeral=True)
             return
         chaves = [tuple(int(x) for x in valor.split(':')) for valor in self.values]
         await interaction.response.send_modal(TransferenciaValorModalV840(self.usuario_id, chaves))
@@ -12638,12 +12644,12 @@ class CentralTransferenciasViewV840(discord.ui.View):
             texto = '\n'.join(linhas) if linhas else 'Nenhum saldo pendente.'
             if quantidade > len(rows):
                 texto += f'\n… e mais {quantidade-len(rows)} registros.'
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 f'🏦 **Seu saldo a transferir: {formatar_valor_repasses_v840(total)}**\n'
                 f'📦 {quantidade} entrega(s) pendente(s).\n\n{texto}'[:1950], ephemeral=True)
         except Exception:
             logger.exception('❌ Consulta da central de transferências')
-            await interaction.followup.send('❌ Falha ao consultar seu saldo.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Falha ao consultar seu saldo.', ephemeral=True)
 
     # ───────────────────────────────────────────────────────────────────────────
     # MÉTODO: iniciar_transferencia
@@ -12655,9 +12661,9 @@ class CentralTransferenciasViewV840(discord.ui.View):
         try:
             rows, total, quantidade = await consultar_repasses_v840(interaction.user.id)
             if not rows:
-                await interaction.followup.send('✅ Você não tem pagamentos pendentes para transferir.', ephemeral=True)
+                await vdr_enviar_followup(interaction,'✅ Você não tem pagamentos pendentes para transferir.', ephemeral=True)
                 return
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 f'📦 **Selecione as entregas desta transferência.**\n'
                 f'Saldo total: **{formatar_valor_repasses_v840(total)}** ({quantidade} pendências).\n'
                 'Você pode selecionar até 25 registros por lote; se houver mais, '
@@ -12665,7 +12671,7 @@ class CentralTransferenciasViewV840(discord.ui.View):
                 view=SelecionarPendenciasViewV840(interaction.user.id, rows), ephemeral=True)
         except Exception:
             logger.exception('❌ Iniciar transferência')
-            await interaction.followup.send('❌ Não foi possível listar as pendências.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Não foi possível listar as pendências.', ephemeral=True)
 
     # ───────────────────────────────────────────────────────────────────────────
     # MÉTODO: cancelar_envio
@@ -12676,7 +12682,7 @@ class CentralTransferenciasViewV840(discord.ui.View):
         await interaction.response.defer(ephemeral=True)
         pool = await get_pool()
         if pool is None:
-            await interaction.followup.send('❌ Banco indisponível.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Banco indisponível.', ephemeral=True)
             return
         async with pool.acquire() as conn:
             result = await conn.execute('''
@@ -12684,7 +12690,7 @@ class CentralTransferenciasViewV840(discord.ui.View):
                    SET situacao='cancelada'
                  WHERE usuario_id=$1 AND situacao='aguardando_print'
             ''', str(interaction.user.id))
-        await interaction.followup.send(
+        await vdr_enviar_followup(interaction,
             '✅ Solicitação de print cancelada; nenhum saldo foi alterado.'
             if result.endswith('1') else
             'ℹ️ Você não tem envio de print aberto para cancelar.', ephemeral=True)
@@ -12700,7 +12706,7 @@ async def enviar_painel_transferencias_v840():
         logger.error('❌ Canal de transferências não encontrado: %s', CANAL_TRANSFERENCIAS_ID)
         return False
     embed = vdr_next_embed(
-        title='🏦 CENTRAL DE TRANSFERÊNCIAS  •  NEXT ROYAL',
+        title='🏦 CENTRAL DE TRANSFERÊNCIAS  •  VIDA RASA 442',
         description=(
             '🟢 **SISTEMA DE REPASSES ATIVO**\n'
             'Reúna valores recebidos de um ou vários pedidos em uma transferência.\n\n'
@@ -14051,14 +14057,14 @@ class StatusView(discord.ui.View):
         try:
             if canal == CANAL_PEDIDOS_A_PAGAR_ID:
                 if custom_id != 'status_pago_fixo':
-                    await interaction.response.send_message(
+                    await vdr_enviar_resposta(interaction,
                         '❌ Neste canal somente é permitido registrar o pagamento.', ephemeral=True)
                     return False
                 await interaction.response.defer(ephemeral=True)
                 await self.pago(interaction, None)
                 return False
             if canal != CANAL_ENCOMENDAS_ID:
-                await interaction.response.send_message(
+                await vdr_enviar_resposta(interaction,
                     '❌ Card fora do canal da etapa correta.', ephemeral=True)
                 return False
             # Confere o estado real do banco ANTES de abrir um modal ou movimentar estoque.
@@ -14073,7 +14079,7 @@ class StatusView(discord.ui.View):
                     WHERE entrega_id=$1 AND numero_parcela=$2
                 """, entrega, parcela)
             if estado and (estado['cancelado'] or estado['finalizado']):
-                await interaction.response.send_message('⚠️ Esta parcela já foi encerrada.', ephemeral=True)
+                await vdr_enviar_resposta(interaction,'⚠️ Esta parcela já foi encerrada.', ephemeral=True)
                 return False
             if custom_id == 'status_concluir_v830':
                 if not estado or not (estado['entregue'] and estado['pago']):
@@ -14081,17 +14087,17 @@ class StatusView(discord.ui.View):
                 await interaction.response.defer(ephemeral=True)
                 retorno = await finalizar_venda_quando_quitada(
                     interaction, dados, interaction.message.embeds[0])
-                await interaction.followup.send(
+                await vdr_enviar_followup(interaction,
                     ('✅ Parcela finalizada sem nova baixa ou cobrança.'
                      if retorno.get('ok') and retorno.get('finalizado') else
                      f"⚠️ Finalização pendente: {retorno.get('motivo','erro')}."), ephemeral=True)
                 return False
             if custom_id == 'status_pago_fixo':
-                await interaction.response.send_message(
+                await vdr_enviar_resposta(interaction,
                     '💰 Utilize o card correspondente em **Pedidos a Pagar**.', ephemeral=True)
                 return False
             if estado and estado['entregue'] and estado['pago']:
-                await interaction.response.send_message(
+                await vdr_enviar_resposta(interaction,
                     '⚠️ Esta parcela já foi entregue e paga. Use o botão Concluir Pedido na etapa apropriada.',
                     ephemeral=True)
                 return False
@@ -14100,7 +14106,7 @@ class StatusView(discord.ui.View):
                 await interaction.response.defer(ephemeral=True)
                 resultado = await encaminhar_entrega_para_pagamento_v830(
                     interaction.message, dados, interaction.message.embeds[0])
-                await interaction.followup.send(
+                await vdr_enviar_followup(interaction,
                     ('✅ Entrega localizada em Pedidos a Pagar.' if resultado['ok'] else
                      f"⚠️ {resultado.get('motivo', 'Falha de sincronização')}"), ephemeral=True)
                 return False
@@ -14109,7 +14115,7 @@ class StatusView(discord.ui.View):
                     title='⚠️ CONFIRMAR DOAÇÃO',
                     description=f"Transformar o **Pedido #{pedido:04d}** em DOAÇÃO?",
                     color=0xE74C3C)
-                await interaction.response.send_message(
+                await vdr_enviar_resposta(interaction,
                     embed=embed,
                     view=ConfirmarDoacaoView(
                         mensagem_original=interaction.message,
@@ -14127,9 +14133,9 @@ class StatusView(discord.ui.View):
             logger.exception('❌ Botão %s da venda: %s', custom_id, exc)
             try:
                 if interaction.response.is_done():
-                    await interaction.followup.send(f'❌ Falha: {exc}', ephemeral=True)
+                    await vdr_enviar_followup(interaction,f'❌ Falha: {exc}', ephemeral=True)
                 else:
-                    await interaction.response.send_message(f'❌ Falha: {exc}', ephemeral=True)
+                    await vdr_enviar_resposta(interaction,f'❌ Falha: {exc}', ephemeral=True)
             except Exception:
                 logger.exception('❌ Não foi possível responder ao clique de venda')
         return False
@@ -14289,10 +14295,10 @@ class StatusView(discord.ui.View):
     async def pago(self, interaction: discord.Interaction, button):
         dados, embed = await self._contexto_venda(interaction)
         if interaction.channel.id != CANAL_PEDIDOS_A_PAGAR_ID:
-            await interaction.followup.send('❌ Pagamento somente em Pedidos a Pagar.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Pagamento somente em Pedidos a Pagar.', ephemeral=True)
             return
         if self.is_doacao:
-            await interaction.followup.send("⚠️ Doações não geram pagamentos.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"⚠️ Doações não geram pagamentos.", ephemeral=True)
             return
         resultado = await confirmar_pagamento_venda_com_caixa(
             pedido_numero=dados["pedido_numero"], entrega_id=dados["entrega_id"],
@@ -14301,7 +14307,7 @@ class StatusView(discord.ui.View):
             isento_cargo_01=any(role.id == CARGO_01_ID for role in interaction.user.roles)
         )
         if not resultado["ok"]:
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 f"❌ Pagamento NÃO processado: {resultado['motivo']}", ephemeral=True
             )
             return
@@ -14310,7 +14316,7 @@ class StatusView(discord.ui.View):
         if resultado["entregue"]:
             conclusao = await finalizar_venda_quando_quitada(interaction, dados, embed)
             if conclusao["ok"] and conclusao["finalizado"]:
-                await interaction.followup.send(
+                await vdr_enviar_followup(interaction,
                     f"✅ Pedido #{dados['pedido_numero']:04d} entregue e pago: movido para Finalizados."
                     + (" O pagamento anterior foi preservado." if resultado["ja_pago"] else ""),
                     ephemeral=True
@@ -14320,7 +14326,7 @@ class StatusView(discord.ui.View):
                     await self._atualizar_card_pelo_banco(interaction, dados, embed)
                 except Exception as erro:
                     logger.error("❌ Sincronização de venda #%s: %s", dados["pedido_numero"], erro)
-                await interaction.followup.send(
+                await vdr_enviar_followup(interaction,
                     f"⚠️ Pagamento salvo, mas o pedido ainda não foi movido: "
                     f"{conclusao.get('motivo','pendência de finalização')}. "
                     "Use 🔄 Concluir Pedido para tentar novamente; não registre o pagamento outra vez.",
@@ -14329,14 +14335,14 @@ class StatusView(discord.ui.View):
         else:
             try:
                 await self._atualizar_card_pelo_banco(interaction, dados, embed)
-                await interaction.followup.send(
+                await vdr_enviar_followup(interaction,
                     ("ℹ️ Pagamento já registrado." if resultado["ja_pago"]
                      else "✅ Pagamento recebido e creditado no caixa.")
                     + " Aguardando a entrega.", ephemeral=True
                 )
             except Exception as erro:
                 logger.exception("❌ Erro visual do pedido pago #%s: %s", dados["pedido_numero"], erro)
-                await interaction.followup.send(
+                await vdr_enviar_followup(interaction,
                     "⚠️ Pagamento salvo no banco; falha ao atualizar o card. "
                     "Não clique novamente para cobrar. Contate a gerência.", ephemeral=True
                 )
@@ -14354,7 +14360,7 @@ class StatusView(discord.ui.View):
     async def entregue(self, interaction: discord.Interaction, button):
         dados, embed = await self._contexto_venda(interaction)
         if interaction.channel.id != CANAL_ENCOMENDAS_ID:
-            await interaction.followup.send('❌ Entrega somente no canal Pedidos a Entregar.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Entrega somente no canal Pedidos a Entregar.', ephemeral=True)
             return
         resultado = await confirmar_entrega_com_baixa_estoque(
             pedido_numero=dados['pedido_numero'], entrega_id=dados['entrega_id'],
@@ -14364,7 +14370,7 @@ class StatusView(discord.ui.View):
         )
         pool = await get_pool()
         if pool is None:
-            await interaction.followup.send('⚠️ Não foi possível conferir a entrega no banco.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'⚠️ Não foi possível conferir a entrega no banco.', ephemeral=True)
             return
         entrega, parcela, pedido = chave_parcela_v830(dados)
         async with pool.acquire() as conn:
@@ -14374,7 +14380,7 @@ class StatusView(discord.ui.View):
                 WHERE entrega_id=$1 AND numero_parcela=$2
             """, entrega, parcela)
         if not estado or not estado['entregue']:
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 f"❌ Entrega não registrada: {resultado.get('motivo','verifique o estoque')}.", ephemeral=True)
             return
         # Doação: entrega confirmada, sem cobrar no canal de pagamentos.
@@ -14388,14 +14394,14 @@ class StatusView(discord.ui.View):
             sucesso = await marcar_status_parcela(
                 entrega, parcela, pedido, 'pago', autor_id=interaction.user.id)
             if not sucesso:
-                await interaction.followup.send(
+                await vdr_enviar_followup(interaction,
                     '⚠️ Doação entregue, mas houve falha ao registrar dispensa de cobrança.',
                     ephemeral=True)
                 return
         # Compatibilidade com históricos anteriores que já tinham sido pagos.
         if estado['pago'] or eh_doacao:
             conclusao = await finalizar_venda_quando_quitada(interaction, dados, embed)
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 ('✅ Entrega e pagamento anteriores preservados; enviado a Finalizados.'
                  if conclusao.get('ok') and conclusao.get('finalizado') else
                  f"⚠️ Entrega já paga, finalização pendente: {conclusao.get('motivo','erro')}"),
@@ -14404,11 +14410,11 @@ class StatusView(discord.ui.View):
             movido = await encaminhar_entrega_para_pagamento_v830(
                 interaction.message, dados, embed)
             if not movido['ok']:
-                await interaction.followup.send(
+                await vdr_enviar_followup(interaction,
                     f"⚠️ Entrega salva, estoque já baixado. Card preservado: {movido.get('motivo')}. "
                     'Não repita a baixa; a restauração pode recuperar o envio.', ephemeral=True)
             else:
-                await interaction.followup.send(
+                await vdr_enviar_followup(interaction,
                     f"✅ Entrega #{pedido:04d} ({dados['entrega_atual']}/{dados['total_entregas']}) "
                     'enviada para **Pedidos a Pagar**. A próxima entrega segue independente.', ephemeral=True)
         # A próxima parcela surge após ENTREGUE, mesmo sem pagamento da anterior.
@@ -14485,7 +14491,7 @@ class StatusView(discord.ui.View):
         try: await interaction.message.delete()
         except: pass
 
-        await interaction.followup.send(f"✅ **Pedido #{pedido_numero:04d} cancelado!**\n(A quantidade de munição foi devolvida ao estoque de produção).", ephemeral=True)
+        await vdr_enviar_followup(interaction,f"✅ **Pedido #{pedido_numero:04d} cancelado!**\n(A quantidade de munição foi devolvida ao estoque de produção).", ephemeral=True)
         await enviar_painel_vendas()
         await enviar_painel_fabricacao()
 
@@ -14636,14 +14642,14 @@ class VendaModal(discord.ui.Modal, title="🧮 Registro de Venda"):
             sub = safe_int(self.qtd_sub.value) if self.qtd_sub.value else 0
             if pt < 0 or sub < 0: raise ValueError
             if pt == 0 and sub == 0:
-                await interaction.followup.send("❌ Você precisa informar pelo menos PT ou SUB!", ephemeral=True); return
+                await vdr_enviar_followup(interaction,"❌ Você precisa informar pelo menos PT ou SUB!", ephemeral=True); return
         except ValueError:
-            await interaction.followup.send("❌ Valores inválidos.", ephemeral=True); return
+            await vdr_enviar_followup(interaction,"❌ Valores inválidos.", ephemeral=True); return
 
         try:
             data_inicial_dt = datetime.strptime(self.data_entrega.value.strip(), "%d/%m/%Y").date()
         except ValueError:
-            await interaction.followup.send("❌ Data inválida! Use o formato DD/MM/AAAA.", ephemeral=True); return
+            await vdr_enviar_followup(interaction,"❌ Data inválida! Use o formato DD/MM/AAAA.", ephemeral=True); return
 
         org_nome = self.organizacao.value.strip().upper()
         config = ORGANIZACOES_CONFIG.get(org_nome, {"emoji": "🏷️", "cor": 0x1e3a8a})
@@ -14717,7 +14723,7 @@ class VendaModal(discord.ui.Modal, title="🧮 Registro de Venda"):
                 grupo=grupo, entregas_lista=entregas_lista
             )
         
-        await interaction.followup.send(
+        await vdr_enviar_followup(interaction,
             f"✅ **Venda registrada!**\n"
             f"📦 **Pedido #{numero_pedido:04d}**\n"
             f"💰 **Total:** {formatar_dinheiro(total)}\n"
@@ -14779,10 +14785,10 @@ class EditarVendaModal(discord.ui.Modal, title="✏️ Editar Venda"):
         nova_organizacao = self.organizacao.value.strip() if self.organizacao.value else organizacao_atual
         nova_observacao = self.observacao.value.strip() if self.observacao.value else observacao_atual
         if nova_pt < 0 or nova_sub < 0:
-            await interaction.followup.send("❌ Valores não podem ser negativos!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Valores não podem ser negativos!", ephemeral=True)
             return
         if nova_pt == 0 and nova_sub == 0:
-            await interaction.followup.send("❌ Pelo menos PT ou SUB deve ser maior que 0!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Pelo menos PT ou SUB deve ser maior que 0!", ephemeral=True)
             return
         pacotes_pt = nova_pt // 50
         pacotes_sub = nova_sub // 50
@@ -14844,7 +14850,7 @@ class EditarVendaModal(discord.ui.Modal, title="✏️ Editar Venda"):
         embed_confirmacao.add_field(name="🏷️ Organização", value=nova_organizacao, inline=False)
         if nova_observacao:
             embed_confirmacao.add_field(name="📝 Observação", value=nova_observacao, inline=False)
-        await interaction.followup.send(embed=embed_confirmacao, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed_confirmacao, ephemeral=True)
         await enviar_painel_vendas()
         await enviar_painel_fabricacao()
 # ────────────────────────────────────────────────────────────────────────────────
@@ -14891,13 +14897,13 @@ class RelatorioVendasPeriodoModal(discord.ui.Modal, title="📅 RELATÓRIO DE VE
             ini = datetime.strptime(self.data_inicio.value.strip(), "%d/%m/%Y")
             fim = datetime.strptime(self.data_fim.value.strip(), "%d/%m/%Y")
         except:
-            return await interaction.followup.send("❌ Data inválida!", ephemeral=True)
+            return await vdr_enviar_followup(interaction,"❌ Data inválida!", ephemeral=True)
         pool = await get_pool()
         async with pool.acquire() as conn:
             rows = await conn.fetch("""SELECT user_id, SUM(valor) as total, COUNT(*) as qtd FROM vendas 
                 WHERE TO_DATE(data, 'DD/MM/YYYY') BETWEEN $1::date AND $2::date GROUP BY user_id ORDER BY total DESC""", ini, fim)
             total_geral = await conn.fetchval("SELECT COALESCE(SUM(valor), 0) FROM vendas WHERE TO_DATE(data, 'DD/MM/YYYY') BETWEEN $1::date AND $2::date", ini, fim)
-        if not rows: return await interaction.followup.send("📭 Nenhuma venda no período.", ephemeral=True)
+        if not rows: return await vdr_enviar_followup(interaction,"📭 Nenhuma venda no período.", ephemeral=True)
         embed = vdr_next_embed(title="📊 RELATÓRIO DE VENDAS", description=f"📅 **Período:** {self.data_inicio.value} a {self.data_fim.value}", color=0x1ABC9C, timestamp=agora())
         texto = ""
         for i, row in enumerate(rows, 1):
@@ -14906,7 +14912,7 @@ class RelatorioVendasPeriodoModal(discord.ui.Modal, title="📅 RELATÓRIO DE VE
             texto += f"**{i}.** {nome}\n   💰 {formatar_dinheiro(row['total'])} | 📦 {row['quantidade']} pedidos\n\n"
         embed.add_field(name="👥 VENDEDORES", value=texto[:1024], inline=False)
         embed.add_field(name="💰 TOTAL GERAL", value=formatar_dinheiro(total_geral), inline=True)
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: RelatorioEntregasDataModal
@@ -14925,7 +14931,7 @@ class RelatorioEntregasDataModal(discord.ui.Modal, title="📅 Entregas Pendente
         try:
             data_dt = datetime.strptime(self.data.value.strip(), "%d/%m/%Y").date()
         except:
-            return await interaction.followup.send("❌ Data inválida! Use DD/MM/AAAA", ephemeral=True)
+            return await vdr_enviar_followup(interaction,"❌ Data inválida! Use DD/MM/AAAA", ephemeral=True)
 
         pool = await get_pool()
         async with pool.acquire() as conn:
@@ -14944,7 +14950,7 @@ class RelatorioEntregasDataModal(discord.ui.Modal, title="📅 Entregas Pendente
                 GROUP BY es.entrega_id, es.pedido_numero
             """, data_dt)
         if not res:
-            return await interaction.followup.send(f"📭 Nenhuma entrega pendente para o dia {self.data.value}.", ephemeral=True)
+            return await vdr_enviar_followup(interaction,f"📭 Nenhuma entrega pendente para o dia {self.data.value}.", ephemeral=True)
 
         embed = vdr_next_embed(title="📅 ── ENTREGAS PENDENTES ── 📅", description=f"📅 **Data:** **{self.data.value}**", color=0x1ABC9C, timestamp=agora())
         for r in res:
@@ -14954,7 +14960,7 @@ class RelatorioEntregasDataModal(discord.ui.Modal, title="📅 Entregas Pendente
             if r['sub'] > 0: texto += f"• 🔫 SUB: {pacotes_sub} pacotes\n"
             embed.add_field(name=f"🏢 {r['organizacao']} (P.{r['pedido_numero']})", value=texto if texto else "Nenhum item", inline=False)
 
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: CalculadoraView
 # ────────────────────────────────────────────────────────────────────────────────
@@ -14983,7 +14989,7 @@ class CalculadoraView(discord.ui.View):
         if interaction.response.is_done(): return
         await interaction.response.defer(ephemeral=True)
         await enviar_painel_vendas()
-        await interaction.followup.send("✅ Estoque atualizado!", ephemeral=True)
+        await vdr_enviar_followup(interaction,"✅ Estoque atualizado!", ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: entregas_pendentes
@@ -15022,7 +15028,7 @@ class CalculadoraView(discord.ui.View):
             """)
 
         if not res:
-            await interaction.followup.send("📭 Nenhuma pendência no momento.", ephemeral=True); return
+            await vdr_enviar_followup(interaction,"📭 Nenhuma pendência no momento.", ephemeral=True); return
 
         # Separa os dois tipos
         pendentes_entrega = [r for r in res if not r['entregue']]
@@ -15067,7 +15073,7 @@ class CalculadoraView(discord.ui.View):
         else:
             embed.add_field(name="💰 PENDENTES DE PAGAMENTO (ENTREGUES)", value="```yaml\nNenhuma\n```", inline=False)
 
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
         
 
     # ────────────────────────────────────────────────────────────────────────────────
@@ -15085,22 +15091,22 @@ class CalculadoraView(discord.ui.View):
         is_admin = interaction.user.guild_permissions.administrator
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_01_ID, CARGO_02_ID] for r in interaction.user.roles)
         if not is_admin and not is_gerente:
-            await interaction.response.send_message("❌ Sem permissão!", ephemeral=True); return
+            await vdr_enviar_resposta(interaction,"❌ Sem permissão!", ephemeral=True); return
         await interaction.response.defer(ephemeral=True)
         pool = await get_pool()
         async with pool.acquire() as conn:
             total_vendas = await conn.fetchval("SELECT COALESCE(SUM(valor), 0) FROM vendas WHERE comissao_paga = false AND cancelado = false")
             if not total_vendas or total_vendas == 0:
-                await interaction.followup.send("📭 Não há comissões pendentes.", ephemeral=True); return
+                await vdr_enviar_followup(interaction,"📭 Não há comissões pendentes.", ephemeral=True); return
             valor_comissao = int(total_vendas * 0.05) # 5%
             caixa = await conn.fetchrow("SELECT valor_limpo FROM caixa WHERE id = 1")
             caixa_limpo = caixa["valor_limpo"] if caixa else 0
             if caixa_limpo < valor_comissao:
-                await interaction.followup.send(f"❌ Saldo insuficiente! Caixa: {formatar_dinheiro(caixa_limpo)} | Comissão: {formatar_dinheiro(valor_comissao)}", ephemeral=True); return
+                await vdr_enviar_followup(interaction,f"❌ Saldo insuficiente! Caixa: {formatar_dinheiro(caixa_limpo)} | Comissão: {formatar_dinheiro(valor_comissao)}", ephemeral=True); return
             await movimentar_caixa("compra", valor_comissao, "Pagamento de Comissões (Vendas 5%)", interaction.user.id, "limpo")
             await conn.execute("UPDATE vendas SET comissao_paga = true WHERE comissao_paga = false AND cancelado = false")
         await enviar_painel_vendas(); await enviar_painel_caixa()
-        await interaction.followup.send(f"✅ Comissões pagas!\n💰 Total: {formatar_dinheiro(valor_comissao)}", ephemeral=True)
+        await vdr_enviar_followup(interaction,f"✅ Comissões pagas!\n💰 Total: {formatar_dinheiro(valor_comissao)}", ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: resetar_comissoes
@@ -15110,9 +15116,9 @@ class CalculadoraView(discord.ui.View):
         is_admin = interaction.user.guild_permissions.administrator
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_01_ID, CARGO_02_ID] for r in interaction.user.roles)
         if not is_admin and not is_gerente:
-            await interaction.response.send_message("❌ Sem permissão!", ephemeral=True); return
+            await vdr_enviar_resposta(interaction,"❌ Sem permissão!", ephemeral=True); return
         embed = vdr_next_embed(title="⚠️ RESETAR COMISSÕES", description="Tem certeza? Isso vai marcar todas as vendas como pagas (não mexe no caixa).", color=0xe74c3c)
-        await interaction.response.send_message(embed=embed, view=ConfirmarResetComissoesView(), ephemeral=True)
+        await vdr_enviar_resposta(interaction,embed=embed, view=ConfirmarResetComissoesView(), ephemeral=True)
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: RelatorioVendasPeriodoModal
 # ────────────────────────────────────────────────────────────────────────────────
@@ -15134,14 +15140,14 @@ class RelatorioVendasPeriodoModal(discord.ui.Modal, title="📅 RELATÓRIO DE VE
             data_inicio = datetime.strptime(data_inicio_str, "%d/%m/%Y")
             data_fim = datetime.strptime(data_fim_str, "%d/%m/%Y")
         except:
-            await interaction.followup.send("❌ Formato inválido! Use DD/MM/AAAA", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Formato inválido! Use DD/MM/AAAA", ephemeral=True)
             return
         if data_fim < data_inicio:
-            await interaction.followup.send("❌ Data FIM deve ser depois da data INÍCIO!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Data FIM deve ser depois da data INÍCIO!", ephemeral=True)
             return
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
         async with pool.acquire() as conn:
             rows = await conn.fetch(
@@ -15157,7 +15163,7 @@ class RelatorioVendasPeriodoModal(discord.ui.Modal, title="📅 RELATÓRIO DE VE
                 data_inicio, data_fim
             )
         if not rows:
-            await interaction.followup.send(f"📭 Nenhuma venda no período **{data_inicio_str}** a **{data_fim_str}**", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"📭 Nenhuma venda no período **{data_inicio_str}** a **{data_fim_str}**", ephemeral=True)
             return
         embed = vdr_next_embed(
             title="📊 RELATÓRIO DE VENDAS (PERÍODO)",
@@ -15177,7 +15183,7 @@ class RelatorioVendasPeriodoModal(discord.ui.Modal, title="📅 RELATÓRIO DE VE
         embed.add_field(name="💰 TOTAL GERAL", value=formatar_dinheiro(total_geral), inline=True)
         embed.add_field(name="📦 TOTAL DE PEDIDOS", value=sum(r["quantidade"] for r in rows), inline=True)
         embed.set_footer(text="Relatório gerado pelo sistema VDR")
-        await interaction.followup.send(embed=embed, ephemeral=False)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=False)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: RelatorioVendasModal
@@ -15202,16 +15208,16 @@ class RelatorioVendasModal(discord.ui.Modal, title="📅 RELATÓRIO DE VENDAS"):
             data_inicio = datetime.strptime(data_inicio_str, "%d/%m/%Y").replace(hour=0, minute=0, second=0)
             data_fim = datetime.strptime(data_fim_str, "%d/%m/%Y").replace(hour=23, minute=59, second=59)
         except:
-            await interaction.followup.send("❌ Formato inválido! Use DD/MM/AAAA", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Formato inválido! Use DD/MM/AAAA", ephemeral=True)
             return
 
         if data_fim < data_inicio:
-            await interaction.followup.send("❌ Data FIM deve ser depois da data INÍCIO!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Data FIM deve ser depois da data INÍCIO!", ephemeral=True)
             return
 
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
 
         async with pool.acquire() as conn:
@@ -15229,7 +15235,7 @@ class RelatorioVendasModal(discord.ui.Modal, title="📅 RELATÓRIO DE VENDAS"):
             )
 
         if not rows:
-            await interaction.followup.send(f"📭 Nenhuma venda no período **{data_inicio_str}** a **{data_fim_str}**", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"📭 Nenhuma venda no período **{data_inicio_str}** a **{data_fim_str}**", ephemeral=True)
             return
 
         embed = vdr_next_embed(
@@ -15263,7 +15269,7 @@ class RelatorioVendasModal(discord.ui.Modal, title="📅 RELATÓRIO DE VENDAS"):
         embed.add_field(name="📦 TOTAL DE PEDIDOS", value=sum(r["quantidade"] for r in rows), inline=True)
         embed.set_footer(text="Relatório gerado pelo sistema VDR")
 
-        await interaction.followup.send(embed=embed, ephemeral=False)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=False)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: finalizar_e_mover_pedido
@@ -15594,7 +15600,7 @@ async def enviar_painel_vendas():
         return
     estoque = await carregar_estoque()
     embed = vdr_next_embed(
-        title='🛒 CENTRAL DE VENDAS  •  NEXT ROYAL',
+        title='🛒 CENTRAL DE VENDAS  •  VIDA RASA 442',
         description=(
             '🟢 **COMERCIAL OPERACIONAL**  ·  Encomendas e entregas\n'
             'Gerencie o ciclo completo: **pedido → entrega → pagamento → finalização**.\n'
@@ -16175,16 +16181,16 @@ class SegundaTaskView(discord.ui.View):
         try:
             prod = await carregar_producao(self.pid)
             if not prod:
-                await interaction.followup.send("❌ Produção não encontrada!", ephemeral=True)
+                await vdr_enviar_followup(interaction,"❌ Produção não encontrada!", ephemeral=True)
                 return
             if prod.get("segunda_task_confirmada"):
-                await interaction.followup.send("⚠️ A segunda task já foi confirmada!", ephemeral=True)
+                await vdr_enviar_followup(interaction,"⚠️ A segunda task já foi confirmada!", ephemeral=True)
                 return
             fim = prod["fim"]
             if isinstance(fim, str):
                 fim = str_para_datetime(fim)
             if agora() >= fim:
-                await interaction.followup.send("⏰ **Produção já terminou!**", ephemeral=True)
+                await vdr_enviar_followup(interaction,"⏰ **Produção já terminou!**", ephemeral=True)
                 canal = interaction.guild.get_channel(prod["canal_id"])
                 msg = None
                 if canal:
@@ -16204,10 +16210,10 @@ class SegundaTaskView(discord.ui.View):
                 await interaction.message.edit(view=None)
             except:
                 pass
-            await interaction.followup.send("✅ **Segunda task confirmada com sucesso!**", ephemeral=True)
+            await vdr_enviar_followup(interaction,"✅ **Segunda task confirmada com sucesso!**", ephemeral=True)
         except Exception as e:
             logger.error(f"Erro segunda task: {e}")
-            await interaction.followup.send(f"❌ Erro: {str(e)[:100]}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ Erro: {str(e)[:100]}", ephemeral=True)
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: ConfirmarProducaoView (Aparece após preencher o modal)
 # ────────────────────────────────────────────────────────────────────────────────
@@ -16246,7 +16252,7 @@ class ConfirmarProducaoView(discord.ui.View):
 
         canal = interaction.guild.get_channel(CANAL_REGISTRO_GALPAO_ID)
         if not canal:
-            await interaction.followup.send("❌ Canal de produção não encontrado.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Canal de produção não encontrado.", ephemeral=True)
             return
 
         desc = f"**Galpão:** {self.galpao}\n**Quantidade de galpões:** {self.qtd_galpoes}\n**Iniciado por:** {interaction.user.mention}\n"
@@ -16257,7 +16263,7 @@ class ConfirmarProducaoView(discord.ui.View):
         msg = await safe_request(canal.send, embed=vdr_next_embed(title=f"🏭 Produção - {self.qtd_galpoes} Galpão(ões)", description=desc, color=0x3498db), view=SegundaTaskView(pid))
         
         if not msg:
-            await interaction.followup.send("❌ Erro ao enviar mensagem de produção!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Erro ao enviar mensagem de produção!", ephemeral=True)
             return
 
         dados = {
@@ -16312,7 +16318,7 @@ class ConfirmarProducaoView(discord.ui.View):
         except Exception as e:
             logger.error(f"❌ Erro ao auditar criação de produção: {e}")
 
-        await interaction.followup.send(
+        await vdr_enviar_followup(interaction,
             f"✅ **Produção iniciada com sucesso!**\n\n"
             f"🏭 **Galpão:** {self.galpao}\n"
             f"📊 **Quantidade:** {self.qtd_galpoes} galpão(ões)\n"
@@ -16338,7 +16344,7 @@ class ConfirmarProducaoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     @discord.ui.button(label="❌ Cancelar", style=discord.ButtonStyle.danger)
     async def cancelar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message("❌ Produção cancelada.", ephemeral=True)
+        await vdr_enviar_resposta(interaction,"❌ Produção cancelada.", ephemeral=True)
         
         # ─── PROTEÇÃO DEFINITIVA CONTRA O ERRO 404 ───
         try:
@@ -16377,7 +16383,7 @@ class ProducaoCompletaModal(discord.ui.Modal, title="🏭 Iniciar Produção"):
             if qtd not in [1, 2, 3]:
                 raise ValueError
         except:
-            await interaction.followup.send("❌ Quantidade de galpões inválida! Digite 1, 2 ou 3.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Quantidade de galpões inválida! Digite 1, 2 ou 3.", ephemeral=True)
             return
             
         try:
@@ -16385,7 +16391,7 @@ class ProducaoCompletaModal(discord.ui.Modal, title="🏭 Iniciar Produção"):
             if polvora_por_galpao <= 0:
                 raise ValueError
         except:
-            await interaction.followup.send("❌ Quantidade de pólvora inválida!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Quantidade de pólvora inválida!", ephemeral=True)
             return
 
         # Cálculo de peso POR 1 GALPÃO
@@ -16417,7 +16423,7 @@ class ProducaoCompletaModal(discord.ui.Modal, title="🏭 Iniciar Produção"):
         )
         
         view = ConfirmarProducaoView(self.galpao, self.tempo_base, qtd, polvora_por_galpao, self.obs.value)
-        await interaction.followup.send(embed=embed, view=view, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, view=view, ephemeral=True)
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: ProducaoMunicaoModal
 # ────────────────────────────────────────────────────────────────────────────────
@@ -16436,14 +16442,14 @@ class ProducaoMunicaoModal(discord.ui.Modal, title="🎯 Produzir Munição"):
         await interaction.response.defer(ephemeral=True)
         tipo = self.tipo_municao.value.strip().upper()
         if tipo not in ["PT", "SUB"]:
-            await interaction.followup.send("❌ **Tipo inválido!** Use `PT` ou `SUB`.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ **Tipo inválido!** Use `PT` ou `SUB`.", ephemeral=True)
             return
         try:
             pacotes = safe_int(self.quantidade_pacotes.value)
             if pacotes <= 0:
                 raise ValueError
         except:
-            await interaction.followup.send("❌ **Quantidade inválida!**", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ **Quantidade inválida!**", ephemeral=True)
             return
         verificacao = await verificar_insumos_producao(tipo, pacotes)
         if not verificacao["suficiente"]:
@@ -16452,7 +16458,7 @@ class ProducaoMunicaoModal(discord.ui.Modal, title="🎯 Produzir Munição"):
                 faltando.append(f"🔴 **Cápsulas:** precisa de {fmt_num(verificacao['capsulas_necessarias'])}, tem apenas {fmt_num(verificacao['capsulas_disponiveis'])}")
             if verificacao["embalagens_disponiveis"] < verificacao["embalagens_necessarias"]:
                 faltando.append(f"📦 **Embalagens:** precisa de {fmt_num(verificacao['embalagens_necessarias'])}, tem apenas {fmt_num(verificacao['embalagens_disponiveis'])}")
-            await interaction.followup.send(f"❌ **INSUMOS INSUFICIENTES!**\n\n" + "\n".join(faltando), ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ **INSUMOS INSUFICIENTES!**\n\n" + "\n".join(faltando), ephemeral=True)
             return
         municoes = pacotes * 50
         capsulas_usadas = verificacao["capsulas_necessarias"]
@@ -16472,7 +16478,7 @@ class ProducaoMunicaoModal(discord.ui.Modal, title="🎯 Produzir Munição"):
                 embed_bau.add_field(name="📝 Observação", value=self.observacao.value, inline=False)
             embed_bau.add_field(name="📊 ESTOQUE APÓS PRODUÇÃO", value=f"**Munições:**\n🔫 PT: {fmt_num(estoque_municoes['PT'])} pacotes\n🔫 SUB: {fmt_num(estoque_municoes['SUB'])} pacotes\n\n**Insumos restantes:**\n💊 Cápsulas: {fmt_num(estoque_insumos['capsulas'])}\n📦 Embalagens: {fmt_num(estoque_insumos['embalagens'])}", inline=False)
             await canal_bau.send(embed=embed_bau)
-        await interaction.followup.send("✅ **Produção realizada com sucesso!**", ephemeral=True)
+        await vdr_enviar_followup(interaction,"✅ **Produção realizada com sucesso!**", ephemeral=True)
         await enviar_painel_fabricacao()
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -16495,7 +16501,7 @@ class RegistrarCapsulasModal(discord.ui.Modal, title="📦 Registrar Cápsulas")
             if quantidade <= 0:
                 raise ValueError
         except:
-            await interaction.followup.send("❌ Quantidade inválida!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Quantidade inválida!", ephemeral=True)
             return
         await registrar_entrada_insumos("capsulas", quantidade, interaction.user.id, self.observacao.value)
         estoque = await carregar_estoque_insumos()
@@ -16508,7 +16514,7 @@ class RegistrarCapsulasModal(discord.ui.Modal, title="📦 Registrar Cápsulas")
                 embed_bau.add_field(name="📝 Obs", value=self.observacao.value, inline=False)
             embed_bau.set_footer(text=f"Novo estoque: {fmt_num(estoque['capsulas'])} cápsulas")
             await canal_bau.send(embed=embed_bau)
-        await interaction.followup.send(f"✅ **{fmt_num(quantidade)} cápsulas adicionadas!**", ephemeral=True)
+        await vdr_enviar_followup(interaction,f"✅ **{fmt_num(quantidade)} cápsulas adicionadas!**", ephemeral=True)
         await enviar_painel_fabricacao()
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -16531,7 +16537,7 @@ class RegistrarEmbalagensModal(discord.ui.Modal, title="📦 Registrar Embalagen
             if quantidade <= 0:
                 raise ValueError
         except:
-            await interaction.followup.send("❌ Quantidade inválida!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Quantidade inválida!", ephemeral=True)
             return
         await registrar_entrada_insumos("embalagens", quantidade, interaction.user.id, self.observacao.value)
         estoque = await carregar_estoque_insumos()
@@ -16544,7 +16550,7 @@ class RegistrarEmbalagensModal(discord.ui.Modal, title="📦 Registrar Embalagen
                 embed_bau.add_field(name="📝 Obs", value=self.observacao.value, inline=False)
             embed_bau.set_footer(text=f"Novo estoque: {fmt_num(estoque['embalagens'])} embalagens")
             await canal_bau.send(embed=embed_bau)
-        await interaction.followup.send(f"✅ **{fmt_num(quantidade)} embalagens adicionadas!**", ephemeral=True)
+        await vdr_enviar_followup(interaction,f"✅ **{fmt_num(quantidade)} embalagens adicionadas!**", ephemeral=True)
         await enviar_painel_fabricacao()
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -16568,25 +16574,25 @@ class AlugarGalpaoModal(discord.ui.Modal, title="📅 Alugar Galpão"):
         elif galpao_input == "SUL":
             galpao = "GALPÕES SUL"
         else:
-            await interaction.followup.send("❌ Galpão inválido! Use NORTE ou SUL.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Galpão inválido! Use NORTE ou SUL.", ephemeral=True)
             return
         try:
             dias = safe_int(self.dias.value)
             if dias <= 0:
                 raise ValueError
         except ValueError:
-            await interaction.followup.send("❌ Número de dias inválido! Digite um número inteiro positivo.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Número de dias inválido! Digite um número inteiro positivo.", ephemeral=True)
             return
         sucesso = await salvar_aluguel(galpao, dias)
         if not sucesso:
-            await interaction.followup.send("❌ Erro ao salvar aluguel. Tente novamente.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Erro ao salvar aluguel. Tente novamente.", ephemeral=True)
             return
         embed = vdr_next_embed(title="📅 ALUGUEL REGISTRADO", description=f"🏭 **{galpao}**\n📅 **{dias} dias** adicionados", color=0x2ecc71, timestamp=agora())
         alugueis = await carregar_alugueis()
         dados = alugueis.get(galpao, {})
         total_dias = dados.get("dias", 0)
         embed.add_field(name="📊 Total de dias", value=f"{total_dias} dias", inline=True)
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
         await enviar_painel_fabricacao()
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -16609,12 +16615,12 @@ class FabricacaoView(discord.ui.View):
     async def norte(self, interaction: discord.Interaction, button: discord.ui.Button):
         pool = await get_pool()
         if not pool:
-            await interaction.response.send_message("❌ Banco de dados indisponível.", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Banco de dados indisponível.", ephemeral=True)
             return
         async with pool.acquire() as conn:
             ativo = await conn.fetchval("SELECT 1 FROM producoes WHERE galpao LIKE 'GALPÕES NORTE%' AND CAST(fim AS timestamp) > NOW()")
         if ativo:
-            await interaction.response.send_message("⚠️ Galpões Norte já está em produção.", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"⚠️ Galpões Norte já está em produção.", ephemeral=True)
             return
         await interaction.response.send_modal(ProducaoCompletaModal("GALPÕES NORTE", TEMPO_BASE_NORTE))
 
@@ -16625,12 +16631,12 @@ class FabricacaoView(discord.ui.View):
     async def sul(self, interaction: discord.Interaction, button: discord.ui.Button):
         pool = await get_pool()
         if not pool:
-            await interaction.response.send_message("❌ Banco de dados indisponível.", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Banco de dados indisponível.", ephemeral=True)
             return
         async with pool.acquire() as conn:
             ativo = await conn.fetchval("SELECT 1 FROM producoes WHERE galpao LIKE 'GALPÕES SUL%' AND CAST(fim AS timestamp) > NOW()")
         if ativo:
-            await interaction.response.send_message("⚠️ Galpões Sul já está em produção.", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"⚠️ Galpões Sul já está em produção.", ephemeral=True)
             return
         await interaction.response.send_modal(ProducaoCompletaModal("GALPÕES SUL", TEMPO_BASE_SUL))
 
@@ -16662,7 +16668,7 @@ class ConfirmarResetComissoesProducaoView(discord.ui.View):
         await interaction.response.defer(ephemeral=True)
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco indisponível!", ephemeral=True)
             return
 
         async with pool.acquire() as conn:
@@ -16671,7 +16677,7 @@ class ConfirmarResetComissoesProducaoView(discord.ui.View):
         afetadas = res.split(" ")[1] if " " in res else "0"
 
         await enviar_painel_gerenciamento_producao()
-        await interaction.followup.send(f"✅ **Comissões de produção resetadas!**\n💊 {afetadas} produções foram marcadas como pagas.", ephemeral=True)
+        await vdr_enviar_followup(interaction,f"✅ **Comissões de produção resetadas!**\n💊 {afetadas} produções foram marcadas como pagas.", ephemeral=True)
         try:
             await interaction.message.delete()
         except:
@@ -16682,7 +16688,7 @@ class ConfirmarResetComissoesProducaoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     @discord.ui.button(label="❌ CANCELAR", style=discord.ButtonStyle.secondary, custom_id="cancel_reset_comissoes_prod")
     async def cancelar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message("❌ Reset cancelado.", ephemeral=True)
+        await vdr_enviar_resposta(interaction,"❌ Reset cancelado.", ephemeral=True)
         try:
             await interaction.message.delete()
         except:
@@ -16752,7 +16758,7 @@ class GerenciamentoProducaoView(discord.ui.View):
                 status = "⚪ NÃO ALUGADO"
             embed.add_field(name=f"🏭 {galpao}", value=f"```yaml\nDias alugados: {dias}\nStatus: {status}\n```", inline=True)
         embed.set_footer(text="🛡 Vida Rasa 442", icon_url=bot.user.display_avatar.url if bot.user else None)
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: editar_estoque
@@ -16762,7 +16768,7 @@ class GerenciamentoProducaoView(discord.ui.View):
         is_admin = interaction.user.guild_permissions.administrator
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID] for r in interaction.user.roles)
         if not is_admin and not is_gerente:
-            await interaction.response.send_message("❌ Apenas **Administradores** ou **Gerentes** podem editar o estoque!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas **Administradores** ou **Gerentes** podem editar o estoque!", ephemeral=True)
             return
         estoque = await carregar_estoque()
         insumos = await carregar_estoque_insumos()
@@ -16785,7 +16791,7 @@ class GerenciamentoProducaoView(discord.ui.View):
         is_admin = interaction.user.guild_permissions.administrator
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
         if not is_admin and not is_gerente:
-            await interaction.response.send_message("❌ Apenas **ADM** ou **GERENTES** podem registrar pólvora manualmente!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas **ADM** ou **GERENTES** podem registrar pólvora manualmente!", ephemeral=True)
             return
         estoque_atual = await carregar_estoque_polvora()
         modal = RegistrarPolvoraManualModal(estoque_atual)
@@ -16798,7 +16804,7 @@ class GerenciamentoProducaoView(discord.ui.View):
     async def atualizar_painel(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.defer(ephemeral=True)
         await enviar_painel_gerenciamento_producao()
-        await interaction.followup.send("✅ Painel atualizado!", ephemeral=True)
+        await vdr_enviar_followup(interaction,"✅ Painel atualizado!", ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: pagar_comissoes
@@ -16809,21 +16815,21 @@ class GerenciamentoProducaoView(discord.ui.View):
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
         
         if not is_admin and not is_gerente:
-            await interaction.response.send_message("❌ Apenas **ADM** ou **GERENTES** podem pagar as comissões!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas **ADM** ou **GERENTES** podem pagar as comissões!", ephemeral=True)
             return
 
         await interaction.response.defer(ephemeral=True)
         
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
 
         async with pool.acquire() as conn:
             total_capsulas = await conn.fetchval("SELECT COALESCE(SUM(capsulas), 0) FROM producoes_finalizadas WHERE comissao_paga = false")
             
             if not total_capsulas or total_capsulas == 0:
-                await interaction.followup.send("📭 Não há comissões de produção pendentes para pagar.", ephemeral=True)
+                await vdr_enviar_followup(interaction,"📭 Não há comissões de produção pendentes para pagar.", ephemeral=True)
                 return
 
             valor_comissao = int(total_capsulas * 1.00)
@@ -16832,7 +16838,7 @@ class GerenciamentoProducaoView(discord.ui.View):
             caixa_limpo = caixa["valor_limpo"] if caixa else 0
 
             if caixa_limpo < valor_comissao:
-                await interaction.followup.send(f"❌ **Saldo insuficiente no caixa!**\n\n💰 Saldo Limpo: {formatar_dinheiro(caixa_limpo)}\n💸 Comissão total: {formatar_dinheiro(valor_comissao)}", ephemeral=True)
+                await vdr_enviar_followup(interaction,f"❌ **Saldo insuficiente no caixa!**\n\n💰 Saldo Limpo: {formatar_dinheiro(caixa_limpo)}\n💸 Comissão total: {formatar_dinheiro(valor_comissao)}", ephemeral=True)
                 return
 
             await movimentar_caixa(
@@ -16859,7 +16865,7 @@ class GerenciamentoProducaoView(discord.ui.View):
         embed.add_field(name="🏦 Novo saldo do caixa", value=formatar_dinheiro(caixa_limpo - valor_comissao), inline=True)
         embed.set_footer(text=f"🛡 Vida Rasa 442 • Pago por {interaction.user.display_name}")
         
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
     # ─── BOTÃO DE RESETAR COMISSÕES MANUAL (ADICIONADO) ───
     # ────────────────────────────────────────────────────────────────────────────────
@@ -16871,7 +16877,7 @@ class GerenciamentoProducaoView(discord.ui.View):
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
         
         if not is_admin and not is_gerente:
-            await interaction.response.send_message("❌ Apenas **ADM** ou **GERENTES** podem resetar as comissões!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas **ADM** ou **GERENTES** podem resetar as comissões!", ephemeral=True)
             return
             
         embed = vdr_next_embed(
@@ -16881,7 +16887,7 @@ class GerenciamentoProducaoView(discord.ui.View):
                         "⚠️ **Só faça isso se já tiver pago todo mundo!**",
             color=0xe74c3c
         )
-        await interaction.response.send_message(embed=embed, view=ConfirmarResetComissoesProducaoView(), ephemeral=True)
+        await vdr_enviar_resposta(interaction,embed=embed, view=ConfirmarResetComissoesProducaoView(), ephemeral=True)
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: enviar_painel_gerenciamento_producao
 # ────────────────────────────────────────────────────────────────────────────────
@@ -17052,7 +17058,7 @@ class EditarEstoqueCompletoModal(discord.ui.Modal, title="📦 EDITAR ESTOQUE CO
         await interaction.response.defer(ephemeral=True)
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
         try:
             antes = await carregar_estoque()
@@ -17141,12 +17147,12 @@ class EditarEstoqueCompletoModal(discord.ui.Modal, title="📦 EDITAR ESTOQUE CO
             embed.add_field(name="💊 INSUMOS", value=f"```yaml\nCápsulas: {fmt_num(insumos_atual['capsulas'])} unidades\nEmbalagens: {fmt_num(insumos_atual['embalagens'])} unidades\n```", inline=True)
             embed.add_field(name="🧨 PÓLVORA", value=f"```yaml\n{fmt_num(polvora_atual)} unidades\n```", inline=True)
             embed.set_footer(text=f"🛡 Vida Rasa 442 • Atualizado por {interaction.user.display_name}", icon_url=bot.user.display_avatar.url if bot.user else None)
-            await interaction.followup.send(embed=embed, ephemeral=True)
+            await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
         except ValueError as e:
-            await interaction.followup.send(f"❌ {str(e)}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ {str(e)}", ephemeral=True)
         except Exception as e:
             logger.error(f"❌ Erro ao editar estoque: {e}")
-            await interaction.followup.send(f"❌ Erro ao editar estoque: {e}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ Erro ao editar estoque: {e}", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: RegistrarPolvoraManualModal
@@ -17187,7 +17193,7 @@ class RegistrarPolvoraManualModal(discord.ui.Modal, title="🧨 Registrar Pólvo
             if quantidade <= 0:
                 raise ValueError
         except:
-            await interaction.followup.send("❌ Quantidade inválida! Digite um número positivo.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Quantidade inválida! Digite um número positivo.", ephemeral=True)
             return
 
         sucesso = await registrar_entrada_polvora(
@@ -17197,7 +17203,7 @@ class RegistrarPolvoraManualModal(discord.ui.Modal, title="🧨 Registrar Pólvo
         )
 
         if not sucesso:
-            await interaction.followup.send("❌ Erro ao adicionar pólvora ao estoque!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Erro ao adicionar pólvora ao estoque!", ephemeral=True)
             return
 
         estoque_novo = await carregar_estoque_polvora()
@@ -17221,7 +17227,7 @@ class RegistrarPolvoraManualModal(discord.ui.Modal, title="🧨 Registrar Pólvo
         except Exception as e:
             logger.error(f"❌ Erro ao atualizar painel: {e}")
 
-        await interaction.followup.send(
+        await vdr_enviar_followup(interaction,
             f"✅ **{fmt_num(quantidade)} pólvoras adicionadas!**\n\n"
             f"📦 Estoque anterior: **{fmt_num(self.estoque_atual)}**\n"
             f"📦 Estoque novo: **{fmt_num(estoque_novo)}**",
@@ -17263,16 +17269,16 @@ class RelatorioProducaoModal(discord.ui.Modal, title="📊 RELATÓRIO DE PRODUÇ
             data_inicio = datetime.strptime(data_inicio_str, "%d/%m/%Y").replace(hour=0, minute=0, second=0)
             data_fim = datetime.strptime(data_fim_str, "%d/%m/%Y").replace(hour=23, minute=59, second=59)
         except:
-            await interaction.followup.send("❌ Formato inválido! Use DD/MM/AAAA", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Formato inválido! Use DD/MM/AAAA", ephemeral=True)
             return
 
         if data_fim < data_inicio:
-            await interaction.followup.send("❌ Data FIM deve ser depois da data INÍCIO!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Data FIM deve ser depois da data INÍCIO!", ephemeral=True)
             return
 
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
 
         async with pool.acquire() as conn:
@@ -17294,7 +17300,7 @@ class RelatorioProducaoModal(discord.ui.Modal, title="📊 RELATÓRIO DE PRODUÇ
             )
 
         if not rows:
-            await interaction.followup.send(f"📭 Nenhuma produção no período **{data_inicio_str}** a **{data_fim_str}**", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"📭 Nenhuma produção no período **{data_inicio_str}** a **{data_fim_str}**", ephemeral=True)
             return
 
         embed = vdr_next_embed(
@@ -17330,7 +17336,7 @@ class RelatorioProducaoModal(discord.ui.Modal, title="📊 RELATÓRIO DE PRODUÇ
         embed.add_field(name="🏭 TOTAL PRODUÇÕES", value=sum(r["quantidade"] for r in rows), inline=True)
         embed.set_footer(text="Relatório gerado pelo sistema VDR")
 
-        await interaction.followup.send(embed=embed, ephemeral=False)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=False)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: gerar_desc_producao
@@ -18552,17 +18558,17 @@ class AdicionarCaixaModal(discord.ui.Modal, title="➕ Adicionar Dinheiro ao Cai
             if valor <= 0:
                 raise ValueError
         except:
-            await interaction.followup.send("❌ **Valor inválido!**", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ **Valor inválido!**", ephemeral=True)
             return
 
         motivo = self.motivo.value.strip()
         if not motivo:
-            await interaction.followup.send("❌ **Motivo é obrigatório!**", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ **Motivo é obrigatório!**", ephemeral=True)
             return
 
         tipo_dinheiro = self.tipo_dinheiro.value.strip().lower()
         if tipo_dinheiro not in ("sujo", "limpo"):
-            await interaction.followup.send("❌ **Tipo inválido!** Use `sujo` ou `limpo`.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ **Tipo inválido!** Use `sujo` ou `limpo`.", ephemeral=True)
             return
 
         sucesso = await movimentar_caixa(
@@ -18574,7 +18580,7 @@ class AdicionarCaixaModal(discord.ui.Modal, title="➕ Adicionar Dinheiro ao Cai
         )
 
         if not sucesso:
-            await interaction.followup.send("❌ Erro ao adicionar no caixa!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Erro ao adicionar no caixa!", ephemeral=True)
             return
 
         await enviar_painel_caixa()
@@ -18591,7 +18597,7 @@ class AdicionarCaixaModal(discord.ui.Modal, title="➕ Adicionar Dinheiro ao Cai
         embed.add_field(name="🟥 Sujo", value=formatar_dinheiro(valores['sujo']), inline=True)
         embed.add_field(name="🟩 Limpo", value=formatar_dinheiro(valores['limpo']), inline=True)
         embed.set_footer(text="🛡 Vida Rasa 442 • Caixa")
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: RemoverCaixaModal
@@ -18629,23 +18635,23 @@ class RemoverCaixaModal(discord.ui.Modal, title="➖ Remover Dinheiro do Caixa")
             if valor <= 0:
                 raise ValueError
         except:
-            await interaction.followup.send("❌ **Valor inválido!**", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ **Valor inválido!**", ephemeral=True)
             return
 
         motivo = self.motivo.value.strip()
         if not motivo:
-            await interaction.followup.send("❌ **Motivo é obrigatório!**", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ **Motivo é obrigatório!**", ephemeral=True)
             return
 
         tipo_dinheiro = self.tipo_dinheiro.value.strip().lower()
         if tipo_dinheiro not in ("sujo", "limpo"):
-            await interaction.followup.send("❌ **Tipo inválido!** Use `sujo` ou `limpo`.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ **Tipo inválido!** Use `sujo` ou `limpo`.", ephemeral=True)
             return
 
         valores = await buscar_caixa()
         saldo_disponivel = valores["sujo"] if tipo_dinheiro == "sujo" else valores["limpo"]
         if saldo_disponivel < valor:
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 f"❌ **Saldo insuficiente!**\n\n"
                 f"🟥 Sujo: {formatar_dinheiro(valores['sujo'])}\n"
                 f"🟩 Limpo: {formatar_dinheiro(valores['limpo'])}\n"
@@ -18663,7 +18669,7 @@ class RemoverCaixaModal(discord.ui.Modal, title="➖ Remover Dinheiro do Caixa")
         )
 
         if not sucesso:
-            await interaction.followup.send("❌ Erro ao remover do caixa!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Erro ao remover do caixa!", ephemeral=True)
             return
 
         await enviar_painel_caixa()
@@ -18680,7 +18686,7 @@ class RemoverCaixaModal(discord.ui.Modal, title="➖ Remover Dinheiro do Caixa")
         embed.add_field(name="🟥 Sujo", value=formatar_dinheiro(valores_novos['sujo']), inline=True)
         embed.add_field(name="🟩 Limpo", value=formatar_dinheiro(valores_novos['limpo']), inline=True)
         embed.set_footer(text="🛡 Vida Rasa 442 • Caixa")
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: AdicionarLavadoModal
@@ -18712,7 +18718,7 @@ class AdicionarLavadoModal(discord.ui.Modal, title="💸 Adicionar Dinheiro Lava
             if valor <= 0:
                 raise ValueError
         except:
-            await interaction.followup.send("❌ **Valor inválido!**", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ **Valor inválido!**", ephemeral=True)
             return
 
         origem = self.origem.value.strip()
@@ -18726,7 +18732,7 @@ class AdicionarLavadoModal(discord.ui.Modal, title="💸 Adicionar Dinheiro Lava
         )
 
         if not sucesso:
-            await interaction.followup.send("❌ Erro ao adicionar lavagem!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Erro ao adicionar lavagem!", ephemeral=True)
             return
 
         await enviar_painel_caixa()
@@ -18743,7 +18749,7 @@ class AdicionarLavadoModal(discord.ui.Modal, title="💸 Adicionar Dinheiro Lava
         embed.add_field(name="🟥 Sujo", value=formatar_dinheiro(valores['sujo']), inline=True)
         embed.add_field(name="🟩 Limpo", value=formatar_dinheiro(valores['limpo']), inline=True)
         embed.set_footer(text="🛡 Vida Rasa 442 • Caixa")
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: LavarDinheiroModal
@@ -18772,12 +18778,12 @@ class LavarDinheiroModal(discord.ui.Modal, title="🧼 LAVAR DINHEIRO (CAIXA)"):
         await interaction.response.defer(ephemeral=True)
 
         if self.confirmacao.value.strip().upper() != "CONFIRMAR":
-            await interaction.followup.send("❌ Confirmação incorreta. Nada foi lavado.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Confirmação incorreta. Nada foi lavado.", ephemeral=True)
             return
 
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco indisponível!", ephemeral=True)
             return
 
         try:
@@ -18787,7 +18793,7 @@ class LavarDinheiroModal(discord.ui.Modal, title="🧼 LAVAR DINHEIRO (CAIXA)"):
                 limpo_atual = caixa_row["valor_limpo"] if caixa_row else 0
 
                 if sujo_atual <= 0:
-                    await interaction.followup.send("📭 Não há dinheiro sujo no caixa para lavar.", ephemeral=True)
+                    await vdr_enviar_followup(interaction,"📭 Não há dinheiro sujo no caixa para lavar.", ephemeral=True)
                     return
 
                 valor_taxa = int(sujo_atual * 0.20)
@@ -18904,11 +18910,11 @@ class LavarDinheiroModal(discord.ui.Modal, title="🧼 LAVAR DINHEIRO (CAIXA)"):
                 inline=False
             )
             embed.set_footer(text=f"🛡 Vida Rasa 442 • Lavado por {interaction.user.display_name}")
-            await interaction.followup.send(embed=embed, ephemeral=True)
+            await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
         except Exception as e:
             logger.error(f"❌ Erro ao lavar dinheiro: {e}")
-            await interaction.followup.send(f"❌ Erro: `{str(e)[:150]}`", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ Erro: `{str(e)[:150]}`", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: RelatorioCaixaModal
@@ -18942,16 +18948,16 @@ class RelatorioCaixaModal(discord.ui.Modal, title="📈 Relatório do Caixa"):
             inicio_dt = inicio.replace(hour=0, minute=0, second=0)
             fim_dt = fim.replace(hour=23, minute=59, second=59)
         except:
-            await interaction.followup.send("❌ **Formato de data inválido!** Use DD/MM/AAAA", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ **Formato de data inválido!** Use DD/MM/AAAA", ephemeral=True)
             return
 
         if fim < inicio:
-            await interaction.followup.send("❌ **Data FIM deve ser depois da INÍCIO!**", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ **Data FIM deve ser depois da INÍCIO!**", ephemeral=True)
             return
 
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
 
         try:
@@ -19131,11 +19137,11 @@ class RelatorioCaixaModal(discord.ui.Modal, title="📈 Relatório do Caixa"):
                 icon_url=bot.user.display_avatar.url if bot.user else None
             )
 
-            await interaction.followup.send(embed=embed, ephemeral=True)
+            await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
         except Exception as e:
             logger.error(f"❌ Erro no relatório do caixa: {e}")
-            await interaction.followup.send(f"❌ Erro: `{str(e)[:150]}`", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ Erro: `{str(e)[:150]}`", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: enviar_painel_caixa
@@ -19181,7 +19187,7 @@ class CaixaView(discord.ui.View):
             for r in interaction.user.roles
         )
         if not is_admin and not is_gerente:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Apenas **ADM** ou **GERENTES** podem mexer no caixa!",
                 ephemeral=True
             )
@@ -19235,14 +19241,14 @@ class CaixaView(discord.ui.View):
 
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco indisponível!", ephemeral=True)
             return
 
         async with pool.acquire() as conn:
             movs = await conn.fetch("SELECT * FROM caixa_movimentacoes ORDER BY data DESC LIMIT 50")
 
         if not movs:
-            await interaction.followup.send("📭 Nenhuma movimentação registrada.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"📭 Nenhuma movimentação registrada.", ephemeral=True)
             return
 
         embed = vdr_next_embed(
@@ -19281,7 +19287,7 @@ class CaixaView(discord.ui.View):
             embed.add_field(name="📋 MOVIMENTAÇÕES", value=f"```yaml\n{texto}\n```", inline=False)
 
         embed.set_footer(text=f"🛡 Vida Rasa 442 • {agora().strftime('%d/%m/%Y às %H:%M')}")
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: relatorio
@@ -19301,7 +19307,7 @@ class CaixaView(discord.ui.View):
             return
         await interaction.response.defer(ephemeral=True)
         await enviar_painel_caixa()
-        await interaction.followup.send("✅ Painel atualizado!", ephemeral=True)
+        await vdr_enviar_followup(interaction,"✅ Painel atualizado!", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: buscar_caixa
@@ -19856,14 +19862,14 @@ class NovoEmprestimoReceberModal(discord.ui.Modal, title="📥 Novo (A Receber)"
             if v <= 0:
                 raise ValueError
         except:
-            await interaction.followup.send("❌ Valor inválido!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Valor inválido!", ephemeral=True)
             return
         try:
             j = safe_int(self.juros.value)
             if j < 0:
                 raise ValueError
         except:
-            await interaction.followup.send("❌ Juros inválidos!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Juros inválidos!", ephemeral=True)
             return
 
         pass_ = "—"
@@ -19882,11 +19888,11 @@ class NovoEmprestimoReceberModal(discord.ui.Modal, title="📥 Novo (A Receber)"
         import re as _re
         nums = _re.findall(r'\d+', pl)
         if not nums:
-            await interaction.followup.send("❌ Formato: `4 parcelas mensal`", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Formato: `4 parcelas mensal`", ephemeral=True)
             return
         parc = int(nums[0])
         if parc <= 0 or parc > 100:
-            await interaction.followup.send("❌ Parcelas inválidas!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Parcelas inválidas!", ephemeral=True)
             return
         if "semanal" in pl or "semana" in pl:
             freq = "semanal"
@@ -19895,12 +19901,12 @@ class NovoEmprestimoReceberModal(discord.ui.Modal, title="📥 Novo (A Receber)"
         elif "mensal" in pl or "mes" in pl or "mês" in pl:
             freq = "mensal"
         else:
-            await interaction.followup.send("❌ Frequência: semanal, quinzenal ou mensal", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Frequência: semanal, quinzenal ou mensal", ephemeral=True)
             return
 
         eid = await criar_emprestimo("receber", v, j, parc, freq, pass_, self.nome_faccao.value.strip().upper(), tel, None, interaction.user.id)
         if not eid:
-            await interaction.followup.send("❌ Erro!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Erro!", ephemeral=True)
             return
 
         vt = int(v * (1 + j / 100))
@@ -19928,7 +19934,7 @@ class NovoEmprestimoReceberModal(discord.ui.Modal, title="📥 Novo (A Receber)"
         )
         embed.set_author(name="🕴️ VDR 442 • FINANCEIRO", icon_url=bot.user.display_avatar.url if bot.user else None)
         embed.set_footer(text=f"🛡 Vida Rasa 442 • ID: {eid:04d}", icon_url=bot.user.display_avatar.url if bot.user else None)
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: NovoEmprestimoPagarModal
@@ -19956,25 +19962,25 @@ class NovoEmprestimoPagarModal(discord.ui.Modal, title="📤 Novo (A Pagar)"):
                     vr = safe_int(ps[0].strip())
                     vt = safe_int(ps[1].strip())
                 except:
-                    await interaction.followup.send("❌ Valores inválidos!", ephemeral=True)
+                    await vdr_enviar_followup(interaction,"❌ Valores inválidos!", ephemeral=True)
                     return
                 break
         else:
-            await interaction.followup.send("❌ Formato: `800000 / 960000`", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Formato: `800000 / 960000`", ephemeral=True)
             return
         if vr <= 0 or vt <= 0:
-            await interaction.followup.send("❌ Valores positivos!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Valores positivos!", ephemeral=True)
             return
 
         pl = self.parcelamento.value.strip().lower()
         import re as _re
         nums = _re.findall(r'\d+', pl)
         if not nums:
-            await interaction.followup.send("❌ Formato inválido!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Formato inválido!", ephemeral=True)
             return
         parc = int(nums[0])
         if parc <= 0 or parc > 100:
-            await interaction.followup.send("❌ Parcelas inválidas!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Parcelas inválidas!", ephemeral=True)
             return
         if "semanal" in pl or "semana" in pl:
             freq = "semanal"
@@ -19983,14 +19989,14 @@ class NovoEmprestimoPagarModal(discord.ui.Modal, title="📤 Novo (A Pagar)"):
         elif "mensal" in pl or "mes" in pl or "mês" in pl:
             freq = "mensal"
         else:
-            await interaction.followup.send("❌ Frequência inválida!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Frequência inválida!", ephemeral=True)
             return
 
         jc = int(((vt / vr) - 1) * 100)
 
         eid = await criar_emprestimo("pagar", vr, jc, parc, freq, None, self.nome_faccao.value.strip().upper(), self.telefone.value.strip() if self.telefone.value else None, self.observacoes.value.strip() if self.observacoes.value else None, interaction.user.id)
         if not eid:
-            await interaction.followup.send("❌ Erro!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Erro!", ephemeral=True)
             return
 
         vp = vt // parc
@@ -20015,7 +20021,7 @@ class NovoEmprestimoPagarModal(discord.ui.Modal, title="📤 Novo (A Pagar)"):
         )
         embed.set_author(name="🕴️ VDR 442 • FINANCEIRO", icon_url=bot.user.display_avatar.url if bot.user else None)
         embed.set_footer(text=f"🛡 Vida Rasa 442 • ID: {eid:04d}", icon_url=bot.user.display_avatar.url if bot.user else None)
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: MarcarParcelaPagaView
 # ────────────────────────────────────────────────────────────────────────────────
@@ -20037,17 +20043,17 @@ class MarcarParcelaPagaView(discord.ui.View):
                      any(r.id in (CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID,
                                   CARGO_01_ID, CARGO_02_ID, CARGO_03_ID) for r in interaction.user.roles))
         if not permitido:
-            return await interaction.response.send_message('❌ Sem permissão!', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Sem permissão!', ephemeral=True)
         await interaction.response.defer(ephemeral=True)
         pool = await get_pool()
         if not pool:
-            return await interaction.followup.send('❌ Banco indisponível.', ephemeral=True)
+            return await vdr_enviar_followup(interaction,'❌ Banco indisponível.', ephemeral=True)
         try:
             async with pool.acquire() as conn:
                 async with conn.transaction():
                     parcela = await conn.fetchrow('SELECT * FROM emprestimos_parcelas WHERE id=$1 FOR UPDATE', self.parcela_id)
                     if not parcela or parcela['pago']:
-                        return await interaction.followup.send('⚠️ Parcela não existe ou já foi paga.', ephemeral=True)
+                        return await vdr_enviar_followup(interaction,'⚠️ Parcela não existe ou já foi paga.', ephemeral=True)
                     emprestimo = await conn.fetchrow('SELECT * FROM emprestimos WHERE id=$1 FOR UPDATE', parcela['emprestimo_id'])
                     if not emprestimo:
                         raise RuntimeError('Empréstimo original não existe.')
@@ -20070,17 +20076,17 @@ class MarcarParcelaPagaView(discord.ui.View):
                     await interaction.message.edit(embed=embed, view=None)
             except discord.HTTPException:
                 logger.exception('⚠️ Parcela #%s paga mas card não atualizado', self.parcela_id)
-            await interaction.followup.send(f"✅ Parcela registrada: {formatar_dinheiro(parcela['valor'])}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"✅ Parcela registrada: {formatar_dinheiro(parcela['valor'])}", ephemeral=True)
             try:
                 await enviar_painel_emprestimos()
                 await enviar_painel_caixa()
             except Exception:
                 logger.exception('⚠️ Erro atualizando painel de empréstimos')
         except ValueError as e:
-            await interaction.followup.send(f'❌ {e}', ephemeral=True)
+            await vdr_enviar_followup(interaction,f'❌ {e}', ephemeral=True)
         except Exception:
             logger.exception('❌ Erro marcando parcela %s', self.parcela_id)
-            await interaction.followup.send('❌ Falha no pagamento da parcela; verifique os logs.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Falha no pagamento da parcela; verifique os logs.', ephemeral=True)
 
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -20127,7 +20133,7 @@ class EmprestimosView(discord.ui.View):
             for r in interaction.user.roles
         )
         if not is_admin and not is_gerente:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Apenas **ADM** ou **GERENTES** podem mexer nos empréstimos!",
                 ephemeral=True
             )
@@ -20163,7 +20169,7 @@ class EmprestimosView(discord.ui.View):
 
         ativos = await listar_emprestimos_ativos()
         if not ativos:
-            await interaction.followup.send("📭 Nenhum empréstimo ativo.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"📭 Nenhum empréstimo ativo.", ephemeral=True)
             return
 
         embed = vdr_next_embed(
@@ -20196,7 +20202,7 @@ class EmprestimosView(discord.ui.View):
         else:
             embed.set_footer(text=f"🛡 Vida Rasa 442 • {agora().strftime('%d/%m/%Y %H:%M')}")
 
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: historico
@@ -20209,7 +20215,7 @@ class EmprestimosView(discord.ui.View):
 
         quitados = await listar_emprestimos_quitados()
         if not quitados:
-            await interaction.followup.send("📭 Nenhum empréstimo quitado ainda.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"📭 Nenhum empréstimo quitado ainda.", ephemeral=True)
             return
 
         embed = vdr_next_embed(
@@ -20240,7 +20246,7 @@ class EmprestimosView(discord.ui.View):
         else:
             embed.set_footer(text=f"🛡 Vida Rasa 442 • {agora().strftime('%d/%m/%Y %H:%M')}")
 
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: atualizar
@@ -20251,7 +20257,7 @@ class EmprestimosView(discord.ui.View):
             return
         await interaction.response.defer(ephemeral=True)
         await enviar_painel_emprestimos()
-        await interaction.followup.send("✅ Painel atualizado!", ephemeral=True)
+        await vdr_enviar_followup(interaction,"✅ Painel atualizado!", ephemeral=True)
 
 # ════════════════════════════════════════════════════════════════════════════════
 # ║  FIM DO BLOCO 14 (PARTE 1/3)                                                ║
@@ -21856,7 +21862,7 @@ class MetaView(discord.ui.View):
         try:
             pool = await get_pool()
             if not pool:
-                await interaction.response.send_message("❌ Banco de dados indisponível!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
                 return
             async with pool.acquire() as conn:
                 meta = await conn.fetchrow("SELECT * FROM metas WHERE user_id = $1", str(self.user_id))
@@ -21867,16 +21873,16 @@ class MetaView(discord.ui.View):
                     await criar_sala_meta(member)
                     await asyncio.sleep(1)
                     await carregar_metas_cache()
-                    await interaction.response.send_message("✅ **Meta criada automaticamente!**\n💡 Tente novamente agora.", ephemeral=True)
+                    await vdr_enviar_resposta(interaction,"✅ **Meta criada automaticamente!**\n💡 Tente novamente agora.", ephemeral=True)
                     return
                 else:
-                    await interaction.response.send_message("❌ **Meta não encontrada!**", ephemeral=True)
+                    await vdr_enviar_resposta(interaction,"❌ **Meta não encontrada!**", ephemeral=True)
                     return
             await interaction.response.send_modal(AdicionarDinheiroModal(self.user_id))
         except Exception as e:
             logger.error(f"❌ Erro no botão Adicionar Dinheiro: {e}")
             try:
-                await interaction.response.send_message(f"❌ Erro: {str(e)[:100]}", ephemeral=True)
+                await vdr_enviar_resposta(interaction,f"❌ Erro: {str(e)[:100]}", ephemeral=True)
             except:
                 pass
 
@@ -21888,7 +21894,7 @@ class MetaView(discord.ui.View):
         try:
             pool = await get_pool()
             if not pool:
-                await interaction.response.send_message("❌ Banco de dados indisponível!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
                 return
             async with pool.acquire() as conn:
                 meta = await conn.fetchrow("SELECT * FROM metas WHERE user_id = $1", str(self.user_id))
@@ -21899,16 +21905,16 @@ class MetaView(discord.ui.View):
                     await criar_sala_meta(member)
                     await asyncio.sleep(1)
                     await carregar_metas_cache()
-                    await interaction.response.send_message("✅ **Meta criada automaticamente!**\n💡 Tente novamente agora.", ephemeral=True)
+                    await vdr_enviar_resposta(interaction,"✅ **Meta criada automaticamente!**\n💡 Tente novamente agora.", ephemeral=True)
                     return
                 else:
-                    await interaction.response.send_message("❌ **Meta não encontrada!**", ephemeral=True)
+                    await vdr_enviar_resposta(interaction,"❌ **Meta não encontrada!**", ephemeral=True)
                     return
             await interaction.response.send_modal(AdicionarPolvoraModal(self.user_id))
         except Exception as e:
             logger.error(f"❌ Erro no botão Adicionar Pólvora: {e}")
             try:
-                await interaction.response.send_message(f"❌ Erro: {str(e)[:100]}", ephemeral=True)
+                await vdr_enviar_resposta(interaction,f"❌ Erro: {str(e)[:100]}", ephemeral=True)
             except:
                 pass
 
@@ -21922,16 +21928,16 @@ class MetaView(discord.ui.View):
             is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
             is_admin = interaction.user.guild_permissions.administrator
             if not is_dono and not is_gerente and not is_admin:
-                await interaction.response.send_message("❌ Apenas o dono da sala, gerentes ou ADM podem editar a meta!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Apenas o dono da sala, gerentes ou ADM podem editar a meta!", ephemeral=True)
                 return
             pool = await get_pool()
             if not pool:
-                await interaction.response.send_message("❌ Banco de dados indisponível!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
                 return
             async with pool.acquire() as conn:
                 meta = await conn.fetchrow("SELECT * FROM metas WHERE user_id = $1", str(self.user_id))
             if not meta:
-                await interaction.response.send_message("❌ **Meta não encontrada!**", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ **Meta não encontrada!**", ephemeral=True)
                 return
             dados = {
                 "dinheiro": meta["dinheiro"] or 0,
@@ -21941,7 +21947,7 @@ class MetaView(discord.ui.View):
         except Exception as e:
             logger.error(f"❌ Erro no botão Editar Meta: {e}")
             try:
-                await interaction.response.send_message(f"❌ Erro: {str(e)[:100]}", ephemeral=True)
+                await vdr_enviar_resposta(interaction,f"❌ Erro: {str(e)[:100]}", ephemeral=True)
             except:
                 pass
 
@@ -21954,23 +21960,23 @@ class MetaView(discord.ui.View):
             is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
             is_admin = interaction.user.guild_permissions.administrator
             if not is_gerente and not is_admin:
-                await interaction.response.send_message("❌ Apenas **GERENTES** ou **ADM** podem editar a pólvora da meta!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Apenas **GERENTES** ou **ADM** podem editar a pólvora da meta!", ephemeral=True)
                 return
             pool = await get_pool()
             if not pool:
-                await interaction.response.send_message("❌ Banco de dados indisponível!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
                 return
             async with pool.acquire() as conn:
                 meta = await conn.fetchrow("SELECT * FROM metas WHERE user_id = $1", str(self.user_id))
             if not meta:
-                await interaction.response.send_message("❌ **Meta não encontrada!**", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ **Meta não encontrada!**", ephemeral=True)
                 return
             valor_atual = meta.get("polvora_atual") or 0
             await interaction.response.send_modal(EditarPolvoraModal(self.user_id, valor_atual))
         except Exception as e:
             logger.error(f"❌ Erro no botão Editar Pólvora: {e}")
             try:
-                await interaction.response.send_message(f"❌ Erro: {str(e)[:100]}", ephemeral=True)
+                await vdr_enviar_resposta(interaction,f"❌ Erro: {str(e)[:100]}", ephemeral=True)
             except:
                 pass
 
@@ -21983,7 +21989,7 @@ class MetaView(discord.ui.View):
             is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
             is_admin = interaction.user.guild_permissions.administrator
             if not is_gerente and not is_admin:
-                await interaction.response.send_message("❌ Apenas **GERENTES** ou **ADM** podem editar o valor da meta!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Apenas **GERENTES** ou **ADM** podem editar o valor da meta!", ephemeral=True)
                 return
             meta_total = await definir_valor_meta_por_id(self.user_id)
             modal = EditarValorMetaModal(self.user_id, meta_total)
@@ -21991,7 +21997,7 @@ class MetaView(discord.ui.View):
         except Exception as e:
             logger.error(f"❌ Erro no botão Editar Valor da Meta: {e}")
             try:
-                await interaction.response.send_message(f"❌ Erro: {str(e)[:100]}", ephemeral=True)
+                await vdr_enviar_resposta(interaction,f"❌ Erro: {str(e)[:100]}", ephemeral=True)
             except:
                 pass
 # ────────────────────────────────────────────────────────────────────────────────
@@ -22016,7 +22022,7 @@ class SoldadoView(discord.ui.View):
         try:
             pool = await get_pool()
             if not pool:
-                await interaction.response.send_message("❌ Banco de dados indisponível!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
                 return
             async with pool.acquire() as conn:
                 meta = await conn.fetchrow("SELECT * FROM metas WHERE user_id = $1", str(self.user_id))
@@ -22027,16 +22033,16 @@ class SoldadoView(discord.ui.View):
                     await criar_sala_meta(member)
                     await asyncio.sleep(1)
                     await carregar_metas_cache()
-                    await interaction.response.send_message("✅ **Meta criada automaticamente!**\n💡 Tente novamente agora.", ephemeral=True)
+                    await vdr_enviar_resposta(interaction,"✅ **Meta criada automaticamente!**\n💡 Tente novamente agora.", ephemeral=True)
                     return
                 else:
-                    await interaction.response.send_message("❌ **Meta não encontrada!**", ephemeral=True)
+                    await vdr_enviar_resposta(interaction,"❌ **Meta não encontrada!**", ephemeral=True)
                     return
             await interaction.response.send_modal(AdicionarDinheiroModal(self.user_id))
         except Exception as e:
             logger.error(f"❌ Erro no botão Adicionar Dinheiro (Soldado): {e}")
             try:
-                await interaction.response.send_message(f"❌ Erro: {str(e)[:100]}", ephemeral=True)
+                await vdr_enviar_resposta(interaction,f"❌ Erro: {str(e)[:100]}", ephemeral=True)
             except:
                 pass
 
@@ -22050,7 +22056,7 @@ class SoldadoView(discord.ui.View):
             is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
             is_admin = interaction.user.guild_permissions.administrator
             if not is_dono and not is_gerente and not is_admin:
-                await interaction.response.send_message("❌ Apenas o dono da sala, gerentes ou ADM podem editar a meta!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Apenas o dono da sala, gerentes ou ADM podem editar a meta!", ephemeral=True)
                 return
             pool = await get_pool()
             if not pool:
@@ -22058,7 +22064,7 @@ class SoldadoView(discord.ui.View):
             async with pool.acquire() as conn:
                 meta = await conn.fetchrow("SELECT * FROM metas WHERE user_id = $1", str(self.user_id))
             if not meta:
-                await interaction.response.send_message("❌ **Meta não encontrada!**", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ **Meta não encontrada!**", ephemeral=True)
                 return
             dados = {
                 "dinheiro": meta["dinheiro"] or 0,
@@ -22068,7 +22074,7 @@ class SoldadoView(discord.ui.View):
         except Exception as e:
             logger.error(f"❌ Erro no botão Editar Meta (Soldado): {e}")
             try:
-                await interaction.response.send_message(f"❌ Erro: {str(e)[:100]}", ephemeral=True)
+                await vdr_enviar_resposta(interaction,f"❌ Erro: {str(e)[:100]}", ephemeral=True)
             except:
                 pass
 
@@ -22081,7 +22087,7 @@ class SoldadoView(discord.ui.View):
             is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
             is_admin = interaction.user.guild_permissions.administrator
             if not is_gerente and not is_admin:
-                await interaction.response.send_message("❌ Apenas **GERENTES** ou **ADM** podem editar o dinheiro de ações!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Apenas **GERENTES** ou **ADM** podem editar o dinheiro de ações!", ephemeral=True)
                 return
             pool = await get_pool()
             if not pool:
@@ -22089,14 +22095,14 @@ class SoldadoView(discord.ui.View):
             async with pool.acquire() as conn:
                 meta = await conn.fetchrow("SELECT * FROM metas WHERE user_id = $1", str(self.user_id))
             if not meta:
-                await interaction.response.send_message("❌ **Meta não encontrada!**", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ **Meta não encontrada!**", ephemeral=True)
                 return
             valor_atual = meta.get("dinheiro_acoes") or 0
             await interaction.response.send_modal(EditarDinheiroAcoesModal(self.user_id, valor_atual))
         except Exception as e:
             logger.error(f"❌ Erro no botão Editar Ações (Soldado): {e}")
             try:
-                await interaction.response.send_message(f"❌ Erro: {str(e)[:100]}", ephemeral=True)
+                await vdr_enviar_resposta(interaction,f"❌ Erro: {str(e)[:100]}", ephemeral=True)
             except:
                 pass
 
@@ -22128,7 +22134,7 @@ class SoldadoMecanicoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────
     @discord.ui.button(label="🟢 Abrir Ponto", style=discord.ButtonStyle.success, custom_id="soldado_mecanico_ponto", emoji="🟢", row=0)
     async def ponto_dinamico(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message('⏱️ Ponto e edição de horas foram desativados; cargo Mecânico permanece.', ephemeral=True)
+        await vdr_enviar_resposta(interaction,'⏱️ Ponto e edição de horas foram desativados; cargo Mecânico permanece.', ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: adicionar_dinheiro
@@ -22138,18 +22144,18 @@ class SoldadoMecanicoView(discord.ui.View):
         try:
             pool = await get_pool()
             if not pool:
-                await interaction.response.send_message("❌ Banco de dados indisponível!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
                 return
             async with pool.acquire() as conn:
                 meta = await conn.fetchrow("SELECT * FROM metas WHERE user_id = $1", str(self.user_id))
             if not meta:
-                await interaction.response.send_message("❌ **Meta não encontrada!**", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ **Meta não encontrada!**", ephemeral=True)
                 return
             await interaction.response.send_modal(AdicionarDinheiroModal(self.user_id))
         except Exception as e:
             logger.error(f"❌ Erro no botão Adicionar Dinheiro (SoldadoMecânico): {e}")
             try:
-                await interaction.response.send_message(f"❌ Erro: {str(e)[:100]}", ephemeral=True)
+                await vdr_enviar_resposta(interaction,f"❌ Erro: {str(e)[:100]}", ephemeral=True)
             except:
                 pass
 
@@ -22163,7 +22169,7 @@ class SoldadoMecanicoView(discord.ui.View):
             is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
             is_admin = interaction.user.guild_permissions.administrator
             if not is_dono and not is_gerente and not is_admin:
-                await interaction.response.send_message("❌ Apenas o dono da sala, gerentes ou ADM podem editar a meta!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Apenas o dono da sala, gerentes ou ADM podem editar a meta!", ephemeral=True)
                 return
             pool = await get_pool()
             if not pool:
@@ -22171,7 +22177,7 @@ class SoldadoMecanicoView(discord.ui.View):
             async with pool.acquire() as conn:
                 meta = await conn.fetchrow("SELECT * FROM metas WHERE user_id = $1", str(self.user_id))
             if not meta:
-                await interaction.response.send_message("❌ **Meta não encontrada!**", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ **Meta não encontrada!**", ephemeral=True)
                 return
             dados = {
                 "dinheiro": meta["dinheiro"] or 0,
@@ -22181,7 +22187,7 @@ class SoldadoMecanicoView(discord.ui.View):
         except Exception as e:
             logger.error(f"❌ Erro no botão Editar Meta (SoldadoMecânico): {e}")
             try:
-                await interaction.response.send_message(f"❌ Erro: {str(e)[:100]}", ephemeral=True)
+                await vdr_enviar_resposta(interaction,f"❌ Erro: {str(e)[:100]}", ephemeral=True)
             except:
                 pass
 
@@ -22193,7 +22199,7 @@ class SoldadoMecanicoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────
     @discord.ui.button(label="✏️ Editar Horas", style=discord.ButtonStyle.primary, custom_id="soldado_mecanico_edit_horas", emoji="⏰", row=1)
     async def editar_horas(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message('⏱️ Ponto e edição de horas foram desativados; cargo Mecânico permanece.', ephemeral=True)
+        await vdr_enviar_resposta(interaction,'⏱️ Ponto e edição de horas foram desativados; cargo Mecânico permanece.', ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: editar_acoes
@@ -22204,7 +22210,7 @@ class SoldadoMecanicoView(discord.ui.View):
             is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
             is_admin = interaction.user.guild_permissions.administrator
             if not is_gerente and not is_admin:
-                await interaction.response.send_message("❌ Apenas **GERENTES** ou **ADM** podem editar o dinheiro de ações!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Apenas **GERENTES** ou **ADM** podem editar o dinheiro de ações!", ephemeral=True)
                 return
             pool = await get_pool()
             if not pool:
@@ -22212,14 +22218,14 @@ class SoldadoMecanicoView(discord.ui.View):
             async with pool.acquire() as conn:
                 meta = await conn.fetchrow("SELECT * FROM metas WHERE user_id = $1", str(self.user_id))
             if not meta:
-                await interaction.response.send_message("❌ **Meta não encontrada!**", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ **Meta não encontrada!**", ephemeral=True)
                 return
             valor_atual = meta.get("dinheiro_acoes") or 0
             await interaction.response.send_modal(EditarDinheiroAcoesModal(self.user_id, valor_atual))
         except Exception as e:
             logger.error(f"❌ Erro no botão Editar Ações (SoldadoMecânico): {e}")
             try:
-                await interaction.response.send_message(f"❌ Erro: {str(e)[:100]}", ephemeral=True)
+                await vdr_enviar_resposta(interaction,f"❌ Erro: {str(e)[:100]}", ephemeral=True)
             except:
                 pass
 # ────────────────────────────────────────────────────────────────────────────────
@@ -22250,7 +22256,7 @@ class MecanicoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────
     @discord.ui.button(label="🟢 Abrir Ponto", style=discord.ButtonStyle.success, custom_id="mecanico_ponto_dinamico", emoji="🟢", row=0)
     async def ponto_dinamico(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message('⏱️ Ponto e edição de horas foram desativados; cargo Mecânico permanece.', ephemeral=True)
+        await vdr_enviar_resposta(interaction,'⏱️ Ponto e edição de horas foram desativados; cargo Mecânico permanece.', ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: adicionar_dinheiro
@@ -22260,18 +22266,18 @@ class MecanicoView(discord.ui.View):
         try:
             pool = await get_pool()
             if not pool:
-                await interaction.response.send_message("❌ Banco de dados indisponível!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
                 return
             async with pool.acquire() as conn:
                 meta = await conn.fetchrow("SELECT * FROM metas WHERE user_id = $1", str(self.user_id))
             if not meta:
-                await interaction.response.send_message("❌ **Meta não encontrada!**", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ **Meta não encontrada!**", ephemeral=True)
                 return
             await interaction.response.send_modal(AdicionarDinheiroModal(self.user_id))
         except Exception as e:
             logger.error(f"❌ Erro no botão Adicionar Dinheiro: {e}")
             try:
-                await interaction.response.send_message(f"❌ Erro: {str(e)[:100]}", ephemeral=True)
+                await vdr_enviar_resposta(interaction,f"❌ Erro: {str(e)[:100]}", ephemeral=True)
             except:
                 pass
 
@@ -22283,18 +22289,18 @@ class MecanicoView(discord.ui.View):
         try:
             pool = await get_pool()
             if not pool:
-                await interaction.response.send_message("❌ Banco de dados indisponível!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
                 return
             async with pool.acquire() as conn:
                 meta = await conn.fetchrow("SELECT * FROM metas WHERE user_id = $1", str(self.user_id))
             if not meta:
-                await interaction.response.send_message("❌ **Meta não encontrada!**", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ **Meta não encontrada!**", ephemeral=True)
                 return
             await interaction.response.send_modal(AdicionarPolvoraModal(self.user_id))
         except Exception as e:
             logger.error(f"❌ Erro no botão Adicionar Pólvora: {e}")
             try:
-                await interaction.response.send_message(f"❌ Erro: {str(e)[:100]}", ephemeral=True)
+                await vdr_enviar_resposta(interaction,f"❌ Erro: {str(e)[:100]}", ephemeral=True)
             except:
                 pass
 
@@ -22308,23 +22314,23 @@ class MecanicoView(discord.ui.View):
             is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
             is_admin = interaction.user.guild_permissions.administrator
             if not is_dono and not is_gerente and not is_admin:
-                await interaction.response.send_message("❌ Apenas o dono da sala, gerentes ou ADM podem editar a meta!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Apenas o dono da sala, gerentes ou ADM podem editar a meta!", ephemeral=True)
                 return
             pool = await get_pool()
             if not pool:
-                await interaction.response.send_message("❌ Banco de dados indisponível!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
                 return
             async with pool.acquire() as conn:
                 meta = await conn.fetchrow("SELECT * FROM metas WHERE user_id = $1", str(self.user_id))
             if not meta:
-                await interaction.response.send_message("❌ **Meta não encontrada!**", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ **Meta não encontrada!**", ephemeral=True)
                 return
             dados = {"dinheiro": meta["dinheiro"] or 0, "saldo_excedente": meta.get("saldo_excedente") or 0}
             await interaction.response.send_modal(EditarMetaModal(self.user_id, dados))
         except Exception as e:
             logger.error(f"❌ Erro no botão Editar Meta: {e}")
             try:
-                await interaction.response.send_message(f"❌ Erro: {str(e)[:100]}", ephemeral=True)
+                await vdr_enviar_resposta(interaction,f"❌ Erro: {str(e)[:100]}", ephemeral=True)
             except:
                 pass
 
@@ -22337,23 +22343,23 @@ class MecanicoView(discord.ui.View):
             is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
             is_admin = interaction.user.guild_permissions.administrator
             if not is_gerente and not is_admin:
-                await interaction.response.send_message("❌ Apenas **GERENTES** ou **ADM** podem editar a pólvora!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Apenas **GERENTES** ou **ADM** podem editar a pólvora!", ephemeral=True)
                 return
             pool = await get_pool()
             if not pool:
-                await interaction.response.send_message("❌ Banco de dados indisponível!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
                 return
             async with pool.acquire() as conn:
                 meta = await conn.fetchrow("SELECT * FROM metas WHERE user_id = $1", str(self.user_id))
             if not meta:
-                await interaction.response.send_message("❌ **Meta não encontrada!**", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ **Meta não encontrada!**", ephemeral=True)
                 return
             valor_atual = meta.get("polvora_atual") or 0
             await interaction.response.send_modal(EditarPolvoraModal(self.user_id, valor_atual))
         except Exception as e:
             logger.error(f"❌ Erro no botão Editar Pólvora: {e}")
             try:
-                await interaction.response.send_message(f"❌ Erro: {str(e)[:100]}", ephemeral=True)
+                await vdr_enviar_resposta(interaction,f"❌ Erro: {str(e)[:100]}", ephemeral=True)
             except:
                 pass
 
@@ -22366,7 +22372,7 @@ class MecanicoView(discord.ui.View):
             is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
             is_admin = interaction.user.guild_permissions.administrator
             if not is_gerente and not is_admin:
-                await interaction.response.send_message("❌ Apenas **GERENTES** ou **ADM** podem editar o valor da meta!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ Apenas **GERENTES** ou **ADM** podem editar o valor da meta!", ephemeral=True)
                 return
             meta_total = await definir_valor_meta_por_id(self.user_id)
             modal = EditarValorMetaModal(self.user_id, meta_total)
@@ -22374,7 +22380,7 @@ class MecanicoView(discord.ui.View):
         except Exception as e:
             logger.error(f"❌ Erro no botão Editar Valor da Meta: {e}")
             try:
-                await interaction.response.send_message(f"❌ Erro: {str(e)[:100]}", ephemeral=True)
+                await vdr_enviar_resposta(interaction,f"❌ Erro: {str(e)[:100]}", ephemeral=True)
             except:
                 pass
 
@@ -22386,7 +22392,7 @@ class MecanicoView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────
     @discord.ui.button(label="✏️ Editar Horas", style=discord.ButtonStyle.primary, custom_id="mecanico_editar_horas", emoji="⏰", row=2)
     async def editar_horas(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message('⏱️ Ponto e edição de horas foram desativados; cargo Mecânico permanece.', ephemeral=True)
+        await vdr_enviar_resposta(interaction,'⏱️ Ponto e edição de horas foram desativados; cargo Mecânico permanece.', ephemeral=True)
 # ════════════════════════════════════════════════════════════════════════════════
 # COMPONENTS V2 — PAINEL DE META HÍBRIDO (LayoutView)
 # ════════════════════════════════════════════════════════════════════════════════
@@ -22650,7 +22656,7 @@ class V2MetaView(discord.ui.LayoutView):
     # ────────────────────────────────────────────────────────────────────────────
     async def _add_dinheiro(self, interaction: discord.Interaction):
         if not self._pode_acionar_sala(interaction.user):
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Apenas o dono da sala ou o cargo 01 podem usar este botão!",
                 ephemeral=True
             )
@@ -22659,7 +22665,7 @@ class V2MetaView(discord.ui.LayoutView):
         pool = await get_pool()
 
         if not pool:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Banco indisponível!",
                 ephemeral=True
             )
@@ -22672,7 +22678,7 @@ class V2MetaView(discord.ui.LayoutView):
             )
 
         if not meta:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Meta não encontrada!",
                 ephemeral=True
             )
@@ -22687,7 +22693,7 @@ class V2MetaView(discord.ui.LayoutView):
     # ────────────────────────────────────────────────────────────────────────────
     async def _add_polvora(self, interaction: discord.Interaction):
         if not self._pode_acionar_sala(interaction.user):
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Apenas o dono da sala ou o cargo 01 podem usar este botão!",
                 ephemeral=True
             )
@@ -22696,7 +22702,7 @@ class V2MetaView(discord.ui.LayoutView):
         pool = await get_pool()
 
         if not pool:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Banco indisponível!",
                 ephemeral=True
             )
@@ -22709,7 +22715,7 @@ class V2MetaView(discord.ui.LayoutView):
             )
 
         if not meta:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Meta não encontrada!",
                 ephemeral=True
             )
@@ -22726,7 +22732,7 @@ class V2MetaView(discord.ui.LayoutView):
     # MÉTODO: _ponto_dinamico — PATCH 001-E (compatibilidade com cartões antigos)
     # ────────────────────────────────────────────────────────────────────────────
     async def _ponto_dinamico(self, interaction: discord.Interaction):
-        await interaction.response.send_message('⏱️ O sistema de ponto da mecânica foi desativado. O benefício do cargo Mecânico permanece.', ephemeral=True)
+        await vdr_enviar_resposta(interaction,'⏱️ O sistema de ponto da mecânica foi desativado. O benefício do cargo Mecânico permanece.', ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────
     # MÉTODO: _editar_meta
@@ -22746,7 +22752,7 @@ class V2MetaView(discord.ui.LayoutView):
         is_admin = interaction.user.guild_permissions.administrator
 
         if not is_gerente and not is_admin:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Apenas GERENTES, LIDERANÇA ou ADM podem editar a meta!",
                 ephemeral=True
             )
@@ -22755,7 +22761,7 @@ class V2MetaView(discord.ui.LayoutView):
         pool = await get_pool()
 
         if not pool:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Banco indisponível!",
                 ephemeral=True
             )
@@ -22768,7 +22774,7 @@ class V2MetaView(discord.ui.LayoutView):
             )
 
         if not meta:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Meta não encontrada!",
                 ephemeral=True
             )
@@ -22801,7 +22807,7 @@ class V2MetaView(discord.ui.LayoutView):
         is_admin = interaction.user.guild_permissions.administrator
 
         if not is_gerente and not is_admin:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Apenas GERENTES, LIDERANÇA ou ADM podem editar o valor da meta!",
                 ephemeral=True
             )
@@ -22831,7 +22837,7 @@ class V2MetaView(discord.ui.LayoutView):
         is_admin = interaction.user.guild_permissions.administrator
 
         if not is_gerente and not is_admin:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Apenas GERENTES, LIDERANÇA ou ADM podem editar ações!",
                 ephemeral=True
             )
@@ -22840,7 +22846,7 @@ class V2MetaView(discord.ui.LayoutView):
         pool = await get_pool()
 
         if not pool:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Banco indisponível!",
                 ephemeral=True
             )
@@ -22853,7 +22859,7 @@ class V2MetaView(discord.ui.LayoutView):
             )
 
         if not meta:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Meta não encontrada!",
                 ephemeral=True
             )
@@ -22872,7 +22878,7 @@ class V2MetaView(discord.ui.LayoutView):
     # MÉTODO: _editar_horas — PATCH 001-E (compatibilidade com cartões antigos)
     # ────────────────────────────────────────────────────────────────────────────
     async def _editar_horas(self, interaction: discord.Interaction):
-        await interaction.response.send_message('⏱️ O sistema de ponto da mecânica foi desativado. O benefício do cargo Mecânico permanece.', ephemeral=True)
+        await vdr_enviar_resposta(interaction,'⏱️ O sistema de ponto da mecânica foi desativado. O benefício do cargo Mecânico permanece.', ephemeral=True)
 
 # ════════════════════════════════════════════════════════════════════════════════
 # FIM DA CLASSE: V2MetaView
@@ -22905,7 +22911,7 @@ class ConfirmarDepositoView(discord.ui.View):
         interaction: discord.Interaction
     ) -> bool:
         if not interaction.guild:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Interação disponível somente no servidor.",
                 ephemeral=True
             )
@@ -22931,7 +22937,7 @@ class ConfirmarDepositoView(discord.ui.View):
         )
 
         if not autorizado:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Apenas a gerência pode confirmar depósitos!",
                 ephemeral=True
             )
@@ -22957,7 +22963,7 @@ class ConfirmarDepositoView(discord.ui.View):
         pool = await get_pool()
 
         if not pool:
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 "❌ Banco indisponível. Depósito não confirmado.",
                 ephemeral=True
             )
@@ -22975,14 +22981,14 @@ class ConfirmarDepositoView(discord.ui.View):
                     """, self.confirmacao_id)
 
                     if not confirmacao:
-                        await interaction.followup.send(
+                        await vdr_enviar_followup(interaction,
                             "❌ Solicitação de depósito não encontrada.",
                             ephemeral=True
                         )
                         return
 
                     if confirmacao["status"] != "pendente":
-                        await interaction.followup.send(
+                        await vdr_enviar_followup(interaction,
                             "⚠️ Este depósito já foi processado. "
                             "Nenhum valor será adicionado novamente.",
                             ephemeral=True
@@ -23110,7 +23116,7 @@ class ConfirmarDepositoView(discord.ui.View):
                     erro
                 )
 
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 f"✅ Depósito de **{tipo}** confirmado!",
                 ephemeral=True
             )
@@ -23122,7 +23128,7 @@ class ConfirmarDepositoView(discord.ui.View):
                 erro
             )
 
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 "❌ Falha ao confirmar o depósito. "
                 "Se a operação não foi concluída no banco, "
                 "nenhum valor foi aplicado. Consulte o Railway.",
@@ -23147,7 +23153,7 @@ class ConfirmarDepositoView(discord.ui.View):
         pool = await get_pool()
 
         if not pool:
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 "❌ Banco indisponível.",
                 ephemeral=True
             )
@@ -23165,14 +23171,14 @@ class ConfirmarDepositoView(discord.ui.View):
                     """, self.confirmacao_id)
 
                     if not row:
-                        await interaction.followup.send(
+                        await vdr_enviar_followup(interaction,
                             "❌ Depósito não encontrado.",
                             ephemeral=True
                         )
                         return
 
                     if row["status"] != "pendente":
-                        await interaction.followup.send(
+                        await vdr_enviar_followup(interaction,
                             "⚠️ Depósito já processado.",
                             ephemeral=True
                         )
@@ -23240,7 +23246,7 @@ class ConfirmarDepositoView(discord.ui.View):
                     erro
                 )
 
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 "❌ Depósito rejeitado.",
                 ephemeral=True
             )
@@ -23252,7 +23258,7 @@ class ConfirmarDepositoView(discord.ui.View):
                 erro
             )
 
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 "❌ Falha ao rejeitar depósito. "
                 "Verifique os logs do Railway.",
                 ephemeral=True
@@ -23469,7 +23475,7 @@ class AdicionarDinheiroModal(discord.ui.Modal, title="💰 Adicionar Dinheiro Su
     async def on_submit(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
         v = safe_int(self.quantidade.value)
-        if v <= 0: return await interaction.followup.send("❌ Valor inválido.", ephemeral=True)
+        if v <= 0: return await vdr_enviar_followup(interaction,"❌ Valor inválido.", ephemeral=True)
         
         pool = await get_pool()
         async with pool.acquire() as conn:
@@ -23486,7 +23492,7 @@ class AdicionarDinheiroModal(discord.ui.Modal, title="💰 Adicionar Dinheiro Su
             async with pool.acquire() as conn:
                 await conn.execute("UPDATE metas_confirmacoes SET mensagem_id = $1 WHERE id = $2", str(msg.id), conf_id)
         
-        await interaction.followup.send(f"✅ **Solicitação enviada!**\n💰 Valor: {formatar_dinheiro(v)}\nAguarde a gerência confirmar.", ephemeral=True)
+        await vdr_enviar_followup(interaction,f"✅ **Solicitação enviada!**\n💰 Valor: {formatar_dinheiro(v)}\nAguarde a gerência confirmar.", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: AdicionarPolvoraModal
@@ -23504,7 +23510,7 @@ class AdicionarPolvoraModal(discord.ui.Modal, title="🧨 Adicionar Pólvora"):
     async def on_submit(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
         v = safe_int(self.quantidade.value)
-        if v <= 0: return await interaction.followup.send("❌ Quantidade inválida.", ephemeral=True)
+        if v <= 0: return await vdr_enviar_followup(interaction,"❌ Quantidade inválida.", ephemeral=True)
         
         pool = await get_pool()
         async with pool.acquire() as conn:
@@ -23521,7 +23527,7 @@ class AdicionarPolvoraModal(discord.ui.Modal, title="🧨 Adicionar Pólvora"):
             async with pool.acquire() as conn:
                 await conn.execute("UPDATE metas_confirmacoes SET mensagem_id = $1 WHERE id = $2", str(msg.id), conf_id)
         
-        await interaction.followup.send(f"✅ **Solicitação enviada!**\n🧨 Pólvora: {fmt_num(v)} un\nAguarde a gerência confirmar.", ephemeral=True)
+        await vdr_enviar_followup(interaction,f"✅ **Solicitação enviada!**\n🧨 Pólvora: {fmt_num(v)} un\nAguarde a gerência confirmar.", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: EditarPolvoraModal
@@ -23557,14 +23563,14 @@ class EditarPolvoraModal(discord.ui.Modal, title="✏️ Editar Pólvora da Meta
             if novo_valor < 0:
                 raise ValueError
         except:
-            await interaction.followup.send("❌ **Valor inválido!**", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ **Valor inválido!**", ephemeral=True)
             return
 
         diferenca = novo_valor - self.valor_atual
 
         sucesso = await editar_polvora_meta(self.user_id, novo_valor)
         if not sucesso:
-            await interaction.followup.send("❌ **Erro ao editar pólvora!**", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ **Erro ao editar pólvora!**", ephemeral=True)
             return
 
         await carregar_metas_cache()
@@ -23593,7 +23599,7 @@ class EditarPolvoraModal(discord.ui.Modal, title="✏️ Editar Pólvora da Meta
         embed.add_field(name="👤 Editado por", value=interaction.user.mention, inline=False)
         embed.set_footer(text="🛡 Vida Rasa 442 • Sistema de Metas")
 
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: EditarMetaModal
@@ -23625,12 +23631,12 @@ class EditarMetaModal(discord.ui.Modal, title="✏️ Editar Meta"):
             if novo_dinheiro < 0 or novo_saldo_excedente < 0:
                 raise ValueError("Valores não podem ser negativos")
         except ValueError as e:
-            await interaction.followup.send(f"❌ **Valor inválido!** {str(e)}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ **Valor inválido!** {str(e)}", ephemeral=True)
             return
 
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
 
         try:
@@ -23670,10 +23676,10 @@ class EditarMetaModal(discord.ui.Modal, title="✏️ Editar Meta"):
             embed = vdr_next_embed(title="✅ META ATUALIZADA COM SUCESSO!", description=f"**👤 <@{self.user_id}>**", color=0x2ecc71, timestamp=agora())
             embed.add_field(name="💰 Dinheiro Sujo", value=formatar_dinheiro(novo_dinheiro), inline=True)
             embed.add_field(name="📦 Saldo Excedente", value=formatar_dinheiro(novo_saldo_excedente), inline=True)
-            await interaction.followup.send(embed=embed, ephemeral=True)
+            await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
         except Exception as e:
             logger.error(f"❌ Erro ao editar meta: {e}")
-            await interaction.followup.send(f"❌ Erro ao editar meta: {str(e)}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ Erro ao editar meta: {str(e)}", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: EditarDinheiroAcoesModal (NOVO — editar dinheiro de ações do Soldado)
@@ -23708,12 +23714,12 @@ class EditarDinheiroAcoesModal(discord.ui.Modal, title="✏️ Editar Dinheiro d
             if novo_valor < 0:
                 raise ValueError("O valor não pode ser negativo")
         except ValueError as e:
-            await interaction.followup.send(f"❌ **Valor inválido!** {str(e)}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ **Valor inválido!** {str(e)}", ephemeral=True)
             return
 
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
 
         try:
@@ -23746,10 +23752,10 @@ class EditarDinheiroAcoesModal(discord.ui.Modal, title="✏️ Editar Dinheiro d
             embed = vdr_next_embed(title="✅ DINHEIRO DE AÇÕES ATUALIZADO!", description=f"**👤 <@{self.user_id}>**", color=0x2ecc71, timestamp=agora())
             embed.add_field(name="⚔️ Dinheiro de Ações", value=formatar_dinheiro(novo_valor), inline=True)
             embed.add_field(name="👤 Por", value=interaction.user.mention, inline=True)
-            await interaction.followup.send(embed=embed, ephemeral=True)
+            await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
         except Exception as e:
             logger.error(f"❌ Erro ao editar dinheiro de ações: {e}")
-            await interaction.followup.send(f"❌ Erro: {str(e)}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ Erro: {str(e)}", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: EditarValorMetaModal
@@ -23784,12 +23790,12 @@ class EditarValorMetaModal(discord.ui.Modal, title="⚙️ Editar Valor da Meta"
             if novo_valor < 0:
                 raise ValueError("O valor não pode ser negativo")
         except ValueError as e:
-            await interaction.followup.send(f"❌ **Valor inválido!** {str(e)}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ **Valor inválido!** {str(e)}", ephemeral=True)
             return
 
         sucesso = await atualizar_valor_meta_personalizado(self.user_id, novo_valor)
         if not sucesso:
-            await interaction.followup.send("❌ **Erro ao atualizar o valor da meta!**", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ **Erro ao atualizar o valor da meta!**", ephemeral=True)
             return
 
         if str(self.user_id) in metas_cache:
@@ -23820,7 +23826,7 @@ class EditarValorMetaModal(discord.ui.Modal, title="⚙️ Editar Valor da Meta"
         embed.add_field(name="💰 NOVO VALOR DA META", value=f"```yaml\n{formatar_dinheiro(novo_valor)}\n```", inline=False)
         embed.add_field(name="👤 ALTERADO POR", value=interaction.user.mention, inline=True)
         embed.set_footer(text="🛡 Vida Rasa 442 • Sistema de Metas")
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
 
 # ════════════════════════════════════════════════════════════════════════════════
@@ -23865,7 +23871,7 @@ class EditarHorasModal(
     # MÉTODO: on_submit — PATCH 001-E (desativado)
     # ────────────────────────────────────────────────────────────────────────
     async def on_submit(self, interaction: discord.Interaction):
-        await interaction.response.send_message('⏱️ A edição de horas foi desativada; histórico antigo preservado.', ephemeral=True)
+        await vdr_enviar_resposta(interaction,'⏱️ A edição de horas foi desativada; histórico antigo preservado.', ephemeral=True)
 
 # ════════════════════════════════════════════════════════════════════════════════
 # FIM DA CLASSE: EditarHorasModal
@@ -23893,37 +23899,37 @@ class CriarSalaParaMembroModal(discord.ui.Modal, title="📂 Criar Sala para Mem
         try:
             user_id = int(self.membro_id.value.strip())
         except:
-            await interaction.followup.send("❌ ID inválido! Digite apenas números.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ ID inválido! Digite apenas números.", ephemeral=True)
             return
         guild = interaction.guild
         member = guild.get_member(user_id)
         if not member:
-            await interaction.followup.send(f"❌ Membro com ID `{user_id}` não encontrado no servidor!", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ Membro com ID `{user_id}` não encontrado no servidor!", ephemeral=True)
             return
         roles = [r.id for r in member.roles]
         if CARGO_SEM_META_ID in roles:
-            await interaction.followup.send(f"⏭️ {member.mention} tem cargo **SM (Sem Meta)**, não precisa de sala!", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"⏭️ {member.mention} tem cargo **SM (Sem Meta)**, não precisa de sala!", ephemeral=True)
             return
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
         async with pool.acquire() as conn:
             meta = await conn.fetchrow("SELECT * FROM metas WHERE user_id = $1", str(user_id))
         if meta:
             canal = guild.get_channel(meta["canal_id"])
             if canal:
-                await interaction.followup.send(f"✅ {member.mention} já possui uma sala! {canal.mention}", ephemeral=True)
+                await vdr_enviar_followup(interaction,f"✅ {member.mention} já possui uma sala! {canal.mention}", ephemeral=True)
                 return
         sala = await criar_sala_meta(member)
         if sala:
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 f"✅ **Sala criada com sucesso para {member.mention}!**\n"
                 f"📁 {sala.mention}",
                 ephemeral=True
             )
         else:
-            await interaction.followup.send(f"❌ Erro ao criar sala para {member.mention}!", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ Erro ao criar sala para {member.mention}!", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: SolicitarSalaView
@@ -23946,7 +23952,7 @@ class SolicitarSalaView(discord.ui.View):
         is_admin = interaction.user.guild_permissions.administrator
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID, CARGO_01_ID, CARGO_02_ID, CARGO_03_ID] for r in interaction.user.roles)
         if not is_admin and not is_gerente:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ **Apenas Gerentes, Cargo 01, Cargo 02, Cargo 03 e ADM podem criar salas para outros membros!**",
                 ephemeral=True
             )
@@ -24047,7 +24053,7 @@ class ConfigurarMetaCargoSelect(discord.ui.Select):
         cargo_id = self.values[0]
         view = TipoMetaCargoView(cargo_id)
 
-        await interaction.response.send_message(
+        await vdr_enviar_resposta(interaction,
             f"Configurando o cargo <@&{cargo_id}>. Escolha o tipo de meta:",
             view=view,
             ephemeral=True
@@ -24085,7 +24091,7 @@ class TipoMetaCargoView(discord.ui.View):
     ):
         await definir_config_cargo(self.cargo_id, "dinheiro")
 
-        await interaction.response.send_message(
+        await vdr_enviar_resposta(interaction,
             "✅ Cargo configurado para DINHEIRO.",
             ephemeral=True
         )
@@ -24106,7 +24112,7 @@ class TipoMetaCargoView(discord.ui.View):
     ):
         await definir_config_cargo(self.cargo_id, "polvora")
 
-        await interaction.response.send_message(
+        await vdr_enviar_resposta(interaction,
             "✅ Cargo configurado para PÓLVORA.",
             ephemeral=True
         )
@@ -24140,7 +24146,7 @@ class TipoMetaCargoView(discord.ui.View):
         )
 
         if not autorizado:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Apenas gerentes/ADM!",
                 ephemeral=True
             )
@@ -24154,7 +24160,7 @@ class TipoMetaCargoView(discord.ui.View):
         )
 
         if not sucesso:
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 "❌ Erro ao salvar!",
                 ephemeral=True
             )
@@ -24193,7 +24199,7 @@ class TipoMetaCargoView(discord.ui.View):
             color=0x2ECC71
         )
 
-        await interaction.followup.send(
+        await vdr_enviar_followup(interaction,
             embed=embed,
             ephemeral=True
         )
@@ -24212,7 +24218,7 @@ class TipoMetaCargoView(discord.ui.View):
     ):
         await definir_config_cargo(self.cargo_id, "acoes")
 
-        await interaction.response.send_message(
+        await vdr_enviar_resposta(interaction,
             "✅ Cargo configurado para AÇÕES.",
             ephemeral=True
         )
@@ -24233,7 +24239,7 @@ class TipoMetaCargoView(discord.ui.View):
     ):
         await definir_config_cargo(self.cargo_id, "ambos")
 
-        await interaction.response.send_message(
+        await vdr_enviar_resposta(interaction,
             "✅ Cargo configurado para AMBOS.",
             ephemeral=True
         )
@@ -24275,7 +24281,7 @@ class ConfigurarMetaCargoButton(discord.ui.Button):
     async def callback(self, interaction: discord.Interaction):
         view = discord.ui.View(timeout=120)
         view.add_item(ConfigurarMetaCargoSelect())
-        await interaction.response.send_message("Selecione o cargo:", view=view, ephemeral=True)
+        await vdr_enviar_resposta(interaction,"Selecione o cargo:", view=view, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # ────────────────────────────────────────────────────────────────────────────────
@@ -24353,7 +24359,7 @@ async def gerar_relatorio_depositos_confirmados_v860(interaction, data_inicio, d
     arquivo = discord.File(io.BytesIO('\n'.join(texto).encode('utf-8')),
                           filename=f'metas_confirmadas_{data_inicio:%Y%m%d}_{data_fim:%Y%m%d}.txt')
     await destino.send(content='📋 **Relatório de depósitos confirmados**', file=arquivo)
-    await interaction.followup.send(f'✅ Relatório consolidado enviado em {destino.mention}.', ephemeral=True)
+    await vdr_enviar_followup(interaction,f'✅ Relatório consolidado enviado em {destino.mention}.', ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: RelatorioConfirmacoesMetasModal — PATCH 006-C
@@ -24372,10 +24378,10 @@ class RelatorioConfirmacoesMetasModal(discord.ui.Modal, title='Depósitos Confir
                 raise ValueError('Período inválido ou maior que 366 dias.')
             await gerar_relatorio_depositos_confirmados_v860(interaction, inicio, fim)
         except ValueError as erro:
-            await interaction.followup.send(f'❌ Datas inválidas: {erro}', ephemeral=True)
+            await vdr_enviar_followup(interaction,f'❌ Datas inválidas: {erro}', ephemeral=True)
         except Exception:
             logger.exception('❌ Falha consultando depósitos confirmados')
-            await interaction.followup.send('❌ Falha ao gerar relatório. Consulte os logs.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Falha ao gerar relatório. Consulte os logs.', ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: RelatorioConfirmacoesMetasButton — PATCH 006-C
@@ -24393,7 +24399,7 @@ class RelatorioConfirmacoesMetasButton(discord.ui.Button):
         autorizado = (interaction.user.guild_permissions.administrator or
                       any(r.id in cargos for r in interaction.user.roles))
         if not autorizado:
-            await interaction.response.send_message('❌ Acesso restrito à gerência e responsáveis de metas.', ephemeral=True)
+            await vdr_enviar_resposta(interaction,'❌ Acesso restrito à gerência e responsáveis de metas.', ephemeral=True)
             return
         await interaction.response.send_modal(RelatorioConfirmacoesMetasModal())
 
@@ -24436,10 +24442,10 @@ class RelatorioMetasModal(discord.ui.Modal, title="📊 Relatório de Metas"):
             inicio_dt = inicio.replace(hour=0, minute=0, second=0)
             fim_dt = fim.replace(hour=23, minute=59, second=59)
         except ValueError:
-            await interaction.followup.send("❌ Formato de data inválido! Use DD/MM/AAAA", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Formato de data inválido! Use DD/MM/AAAA", ephemeral=True)
             return
         if fim < inicio:
-            await interaction.followup.send("❌ Data de FIM deve ser depois da data de INÍCIO!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Data de FIM deve ser depois da data de INÍCIO!", ephemeral=True)
             return
         historico = await buscar_historico_metas(inicio_dt, fim_dt)
         await gerar_relatorio_metas(
@@ -24470,7 +24476,7 @@ class FecharMetasAutomaticoButton(discord.ui.Button):
         is_admin = interaction.user.guild_permissions.administrator
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
         if not is_admin and not is_gerente:
-            await interaction.response.send_message("❌ Apenas ADM ou Gerentes podem fechar todas as metas!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas ADM ou Gerentes podem fechar todas as metas!", ephemeral=True)
             return
         data_inicio, data_fim = calcular_semana_anterior()
         data_inicio_str = data_inicio.strftime("%d/%m/%Y")
@@ -24481,7 +24487,7 @@ class FecharMetasAutomaticoButton(discord.ui.Button):
             description=f"📅 **Período a ser fechado:**\n**{data_inicio_str}** a **{data_fim_str}**\n\n⚠️ **ATENÇÃO:** Esta ação irá:\n• Fechar TODAS as metas deste período\n• Gerar o relatório completo\n• Resetar as metas dos membros\n\n🔄 **Esta semana é calculada automaticamente!**\n📌 Sempre a semana anterior (Segunda a Domingo)",
             color=0xe67e22
         )
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        await vdr_enviar_resposta(interaction,embed=embed, view=view, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: TrocarTipoMetaSelect
@@ -24508,13 +24514,13 @@ class TrocarTipoMetaSelect(discord.ui.Select):
         tipo_atual = await buscar_tipo_meta_semana()
 
         if novo_tipo == tipo_atual:
-            await interaction.response.send_message(f"⚠️ O tipo da semana **já é** {novo_tipo.upper()}.", ephemeral=True)
+            await vdr_enviar_resposta(interaction,f"⚠️ O tipo da semana **já é** {novo_tipo.upper()}.", ephemeral=True)
             return
 
         await interaction.response.defer(ephemeral=True)
         sucesso = await definir_tipo_meta_semana(novo_tipo)
         if not sucesso:
-            await interaction.followup.send("❌ Erro ao trocar o tipo da meta!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Erro ao trocar o tipo da meta!", ephemeral=True)
             return
 
         emoji = "🧨" if novo_tipo == "polvora" else "💰"
@@ -24555,7 +24561,7 @@ class TrocarTipoMetaSelect(discord.ui.Select):
             except Exception as e:
                 logger.error(f"❌ Erro ao atualizar meta {uid}: {e}")
 
-        await interaction.followup.send(f"✅ **Tipo da meta alterado para {nome}!**\n📢 Aviso enviado no canal de avisos de metas.", ephemeral=True)
+        await vdr_enviar_followup(interaction,f"✅ **Tipo da meta alterado para {nome}!**\n📢 Aviso enviado no canal de avisos de metas.", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: TrocarTipoMetaView
@@ -24600,7 +24606,7 @@ class TrocarTipoMetaButton(discord.ui.Button):
             for r in interaction.user.roles
         )
         if not is_admin and not is_gerente:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Apenas **ADM** ou **GERENTES** podem trocar o tipo da meta!",
                 ephemeral=True
             )
@@ -24633,7 +24639,7 @@ class TrocarTipoMetaButton(discord.ui.Button):
         embed.set_footer(text="🛡 Vida Rasa 442 • Sistema de Metas")
 
         view = TrocarTipoMetaView(tipo_atual)
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        await vdr_enviar_resposta(interaction,embed=embed, view=view, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: VerDividasButton
@@ -24664,7 +24670,7 @@ class VerDividasButton(discord.ui.Button):
             for r in interaction.user.roles
         )
         if not is_admin and not is_gerente:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Apenas **ADM** ou **GERENTES** podem ver as dívidas!",
                 ephemeral=True
             )
@@ -24675,7 +24681,7 @@ class VerDividasButton(discord.ui.Button):
         dividas = await listar_dividas_ativas()
 
         if not dividas:
-            await interaction.followup.send("✅ **Nenhuma dívida ativa no momento!**", ephemeral=True)
+            await vdr_enviar_followup(interaction,"✅ **Nenhuma dívida ativa no momento!**", ephemeral=True)
             return
 
         por_usuario = {}
@@ -24724,7 +24730,7 @@ class VerDividasButton(discord.ui.Button):
             icon_url=bot.user.display_avatar.url if bot.user else None
         )
 
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: RemoverDividaSelect
@@ -24770,7 +24776,7 @@ class RemoverDividaSelect(discord.ui.Select):
     # ────────────────────────────────────────────────────────────────────────────────
     async def callback(self, interaction: discord.Interaction):
         if self.values[0] == "none":
-            await interaction.response.send_message("📭 Nenhuma dívida para remover.", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"📭 Nenhuma dívida para remover.", ephemeral=True)
             return
 
         user_id = self.values[0]
@@ -24833,18 +24839,18 @@ class LimparDividasButton(discord.ui.Button):
             for r in interaction.user.roles
         )
         if not is_admin and not is_gerente:
-            await interaction.response.send_message("❌ Apenas **ADM** ou **GERENTES** podem limpar dívidas!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas **ADM** ou **GERENTES** podem limpar dívidas!", ephemeral=True)
             return
 
         await interaction.response.defer(ephemeral=True)
 
         dividas = await listar_dividas_ativas()
         if not dividas:
-            await interaction.followup.send("✅ Não há nenhuma dívida ativa no momento.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"✅ Não há nenhuma dívida ativa no momento.", ephemeral=True)
             return
 
         view = RemoverDividaView(dividas, interaction.guild)
-        await interaction.followup.send("Selecione o membro que deseja limpar as dívidas:", view=view, ephemeral=True)
+        await vdr_enviar_followup(interaction,"Selecione o membro que deseja limpar as dívidas:", view=view, ephemeral=True)
 
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -24869,7 +24875,7 @@ class LimparTodasDividasButton(discord.ui.Button):
     # ────────────────────────────────────────────────────────────────────────────
     async def callback(self, interaction: discord.Interaction):
         if not interaction.guild:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Este botão só funciona no servidor.",
                 ephemeral=True
             )
@@ -24890,7 +24896,7 @@ class LimparTodasDividasButton(discord.ui.Button):
         )
 
         if not autorizado:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Somente administradores e gerentes podem "
                 "limpar todas as dívidas.",
                 ephemeral=True
@@ -24902,7 +24908,7 @@ class LimparTodasDividasButton(discord.ui.Button):
         pool = await get_pool()
 
         if not pool:
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 "❌ Banco de dados indisponível. "
                 "Nenhuma dívida foi modificada.",
                 ephemeral=True
@@ -24926,7 +24932,7 @@ class LimparTodasDividasButton(discord.ui.Button):
                     """)
 
                     if not dividas:
-                        await interaction.followup.send(
+                        await vdr_enviar_followup(interaction,
                             "✅ Não existem dívidas pendentes.",
                             ephemeral=True
                         )
@@ -25066,7 +25072,7 @@ class LimparTodasDividasButton(discord.ui.Button):
                 total_polvora
             )
 
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 embed=embed,
                 ephemeral=True
             )
@@ -25077,7 +25083,7 @@ class LimparTodasDividasButton(discord.ui.Button):
                 erro
             )
 
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 "❌ Não foi possível concluir a limpeza geral. "
                 "Verifique os logs do Railway antes de tentar novamente.",
                 ephemeral=True
@@ -25117,7 +25123,7 @@ class DefinirMetaSoldadoButton(discord.ui.Button):
             for r in interaction.user.roles
         )
         if not is_admin and not is_gerente:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Apenas **ADM** ou **GERENTES** podem definir a meta de soldado!",
                 ephemeral=True
             )
@@ -25158,12 +25164,12 @@ class DefinirMetaSoldadoModal(discord.ui.Modal, title="⚔️ Definir Meta de So
             if novo_valor < 0:
                 raise ValueError("O valor não pode ser negativo")
         except ValueError as e:
-            await interaction.followup.send(f"❌ **Valor inválido!** {str(e)}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ **Valor inválido!** {str(e)}", ephemeral=True)
             return
 
         sucesso = await definir_meta_soldado(novo_valor)
         if not sucesso:
-            await interaction.followup.send("❌ **Erro ao salvar a meta de soldado!**", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ **Erro ao salvar a meta de soldado!**", ephemeral=True)
             return
 
         # Atualiza todos os soldados
@@ -25209,7 +25215,7 @@ class DefinirMetaSoldadoModal(discord.ui.Modal, title="⚔️ Definir Meta de So
         embed.add_field(name="📌 Valor novo", value=formatar_dinheiro(novo_valor), inline=True)
         embed.add_field(name="👤 Por", value=interaction.user.mention, inline=False)
         embed.set_footer(text="🛡 Vida Rasa 442 • Meta de Soldado")
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: RelatorioHorasButton
@@ -25236,7 +25242,7 @@ class RelatorioHorasButton(discord.ui.Button):
         is_admin = interaction.user.guild_permissions.administrator
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
         if not is_admin and not is_gerente:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Apenas **ADM** ou **GERENTES** podem gerar o relatório de horas!",
                 ephemeral=True
             )
@@ -25277,11 +25283,11 @@ class RelatorioHorasModal(discord.ui.Modal, title="⏰ RELATÓRIO DE HORAS"):
                     inicio_naive = datetime.strptime(data_ini_str, "%d/%m/%Y").replace(hour=0, minute=0, second=0, microsecond=0)
                     fim_naive = datetime.strptime(data_fim_str, "%d/%m/%Y").replace(hour=23, minute=59, second=59, microsecond=0)
                 except:
-                    await interaction.followup.send("❌ Formato de data inválido! Use DD/MM/AAAA", ephemeral=True)
+                    await vdr_enviar_followup(interaction,"❌ Formato de data inválido! Use DD/MM/AAAA", ephemeral=True)
                     return
 
                 if fim_naive < inicio_naive:
-                    await interaction.followup.send("❌ Data FIM deve ser depois da INÍCIO!", ephemeral=True)
+                    await vdr_enviar_followup(interaction,"❌ Data FIM deve ser depois da INÍCIO!", ephemeral=True)
                     return
 
                 hoje_naive = agora().replace(tzinfo=None)
@@ -25300,7 +25306,7 @@ class RelatorioHorasModal(discord.ui.Modal, title="⏰ RELATÓRIO DE HORAS"):
 
         except Exception as e:
             logger.error(f"❌ Erro no RelatorioHorasModal: {e}")
-            await interaction.followup.send(f"❌ Erro ao gerar relatório: {str(e)[:150]}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ Erro ao gerar relatório: {str(e)[:150]}", ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: _gerar_relatorio_atual
@@ -25308,12 +25314,12 @@ class RelatorioHorasModal(discord.ui.Modal, title="⏰ RELATÓRIO DE HORAS"):
     async def _gerar_relatorio_atual(self, interaction, inicio, fim, ini_str, fim_str):
         guild = bot.get_guild(GUILD_ID)
         if not guild:
-            await interaction.followup.send("❌ Guild não encontrada!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Guild não encontrada!", ephemeral=True)
             return
 
         cargo_mecanico = guild.get_role(CARGO_MECANICO_ID)
         if not cargo_mecanico:
-            await interaction.followup.send("❌ Cargo de mecânico não encontrado!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Cargo de mecânico não encontrado!", ephemeral=True)
             return
 
         mecanicos = []
@@ -25336,7 +25342,7 @@ class RelatorioHorasModal(discord.ui.Modal, title="⏰ RELATÓRIO DE HORAS"):
     async def _gerar_relatorio_historico(self, interaction, inicio, fim, ini_str, fim_str):
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco indisponível!", ephemeral=True)
             return
 
         try:
@@ -25364,21 +25370,21 @@ class RelatorioHorasModal(discord.ui.Modal, title="⏰ RELATÓRIO DE HORAS"):
             mecanicos.sort(key=lambda x: x["segundos"], reverse=True)
 
             if not mecanicos:
-                await interaction.followup.send(f"📭 Nenhum registro de horas encontrado no período **{ini_str}** a **{fim_str}**.", ephemeral=True)
+                await vdr_enviar_followup(interaction,f"📭 Nenhum registro de horas encontrado no período **{ini_str}** a **{fim_str}**.", ephemeral=True)
                 return
 
             await self._enviar_txt(interaction, mecanicos, ini_str, fim_str, tipo="HISTÓRICO")
 
         except Exception as e:
             logger.error(f"❌ Erro ao buscar histórico de horas: {e}")
-            await interaction.followup.send(f"❌ Erro: {str(e)[:150]}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ Erro: {str(e)[:150]}", ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: _enviar_txt
     # ────────────────────────────────────────────────────────────────────────────────
     async def _enviar_txt(self, interaction, mecanicos, ini_str, fim_str, tipo="ATUAL"):
         if not mecanicos:
-            await interaction.followup.send("📭 Nenhum mecânico registrado no período.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"📭 Nenhum mecânico registrado no período.", ephemeral=True)
             return
 
         total_geral = sum(m["segundos"] for m in mecanicos)
@@ -25436,7 +25442,7 @@ class RelatorioHorasModal(discord.ui.Modal, title="⏰ RELATÓRIO DE HORAS"):
             canal = interaction.channel
 
         await canal.send(content=f"⏰ **Relatório de Horas** — `{ini_str}` a `{fim_str}`", file=arquivo)
-        await interaction.followup.send(f"✅ **Relatório de horas gerado e enviado em {canal.mention}!**", ephemeral=True)
+        await vdr_enviar_followup(interaction,f"✅ **Relatório de horas gerado e enviado em {canal.mention}!**", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: resetar_horas_semana_manual
@@ -25479,7 +25485,7 @@ class ResetarHorasSemanaButton(discord.ui.Button):
             for r in interaction.user.roles
         )
         if not is_admin and not is_gerente:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Apenas **ADM** ou **GERENTES** podem resetar as horas!",
                 ephemeral=True
             )
@@ -25532,7 +25538,7 @@ class ResetarHorasSemanaButton(discord.ui.Button):
         )
 
         view = ConfirmarResetHorasView()
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        await vdr_enviar_resposta(interaction,embed=embed, view=view, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: ConfirmarResetHorasView
@@ -25555,7 +25561,7 @@ class ConfirmarResetHorasView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────
     @discord.ui.button(label='✅ CONFIRMAR RESET', style=discord.ButtonStyle.danger, custom_id='confirmar_reset_horas', emoji='✅')
     async def confirmar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message('⏱️ O sistema de ponto foi desativado. Nenhum dado foi apagado.', ephemeral=True)
+        await vdr_enviar_resposta(interaction,'⏱️ O sistema de ponto foi desativado. Nenhum dado foi apagado.', ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: cancelar
@@ -25567,7 +25573,7 @@ class ConfirmarResetHorasView(discord.ui.View):
         emoji="❌"
     )
     async def cancelar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message("❌ **Reset cancelado.**", ephemeral=True)
+        await vdr_enviar_resposta(interaction,"❌ **Reset cancelado.**", ephemeral=True)
         try:
             await interaction.message.delete()
         except:
@@ -25599,7 +25605,7 @@ class ConfirmarFechamentoAutomaticoView(discord.ui.View):
         try:
             relatorio, membros_sem_meta, horas_mecanicos = await fechar_todas_metas(self.data_inicio, self.data_fim)
             if not relatorio and not membros_sem_meta:
-                await interaction.followup.send("📭 Nenhuma meta para fechar.", ephemeral=True)
+                await vdr_enviar_followup(interaction,"📭 Nenhuma meta para fechar.", ephemeral=True)
                 return
 
             try:
@@ -25647,7 +25653,7 @@ class ConfirmarFechamentoAutomaticoView(discord.ui.View):
                     embed.add_field(name="📋 LISTA", value=texto, inline=False)
                     await canal_resultados.send(embed=embed)
                     await asyncio.sleep(0.3)
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 f"✅ **Metas fechadas com sucesso!**\n"
                 f"📊 {len(relatorio)} metas salvas no histórico\n"
                 f"🔄 Exibição zerada no Discord\n"
@@ -25656,14 +25662,14 @@ class ConfirmarFechamentoAutomaticoView(discord.ui.View):
             )
         except Exception as e:
             logger.error(f"❌ Erro ao fechar metas automático: {e}")
-            await interaction.followup.send(f"❌ Erro ao fechar metas: {e}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ Erro ao fechar metas: {e}", ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: cancelar
     # ────────────────────────────────────────────────────────────────────────────────
     @discord.ui.button(label="❌ Cancelar", style=discord.ButtonStyle.secondary, custom_id="cancelar_fechamento_auto", emoji="❌")
     async def cancelar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message("❌ Operação cancelada.", ephemeral=True)
+        await vdr_enviar_resposta(interaction,"❌ Operação cancelada.", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: buscar_historico_metas
@@ -26600,7 +26606,7 @@ async def zerar_exibicao_metas():
 async def gerar_relatorio_txt(interaction, data_inicio_str, data_fim_str, historico, titulo_extra="", horas_mecanicos=None):
     try:
         if not historico:
-            await interaction.followup.send(f"📭 Nenhuma meta fechada no período **{data_inicio_str}** até **{data_fim_str}**.", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"📭 Nenhuma meta fechada no período **{data_inicio_str}** até **{data_fim_str}**.", ephemeral=True)
             return
 
         total_dinheiro = sum(r["dinheiro"] for r in historico)
@@ -26773,14 +26779,14 @@ async def gerar_relatorio_txt(interaction, data_inicio_str, data_fim_str, histor
         )
 
         try:
-            await interaction.followup.send(f"✅ **Relatório .txt enviado em {canal_resultados.mention}!**", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"✅ **Relatório .txt enviado em {canal_resultados.mention}!**", ephemeral=True)
         except discord.NotFound:
             pass
 
     except Exception as e:
         logger.error(f"❌ Erro ao gerar relatório .txt: {e}")
         try:
-            await interaction.followup.send(f"❌ Erro ao gerar relatório: `{str(e)[:150]}`", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ Erro ao gerar relatório: `{str(e)[:150]}`", ephemeral=True)
         except:
             pass
 # ────────────────────────────────────────────────────────────────────────────────
@@ -26792,7 +26798,7 @@ async def gerar_relatorio_txt(interaction, data_inicio_str, data_fim_str, histor
 async def gerar_relatorio_metas(interaction, data_inicio_str, data_fim_str, historico, titulo_extra="", horas_mecanicos=None):
     try:
         if not historico:
-            await interaction.followup.send(f"📭 Nenhuma meta fechada no período **{data_inicio_str}** até **{data_fim_str}**.", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"📭 Nenhuma meta fechada no período **{data_inicio_str}** até **{data_fim_str}**.", ephemeral=True)
             return
             
         await gerar_relatorio_txt(
@@ -26806,7 +26812,7 @@ async def gerar_relatorio_metas(interaction, data_inicio_str, data_fim_str, hist
 
     except Exception as e:
         logger.error(f"❌ Erro ao gerar relatório: {e}")
-        await interaction.followup.send(f"❌ Erro ao gerar relatório: {str(e)}", ephemeral=True)
+        await vdr_enviar_followup(interaction,f"❌ Erro ao gerar relatório: {str(e)}", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: verificar_meta_concluida
@@ -27446,28 +27452,28 @@ class BlindadosSelecionarResponsavelView(discord.ui.View):
 
     async def escolher_usuario(self, interaction):
         if not pode_gerenciar_blindados_v820(interaction.user) or interaction.user.id != self.autor_id:
-            return await interaction.response.send_message('❌ Sem autorização.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Sem autorização.', ephemeral=True)
         self.responsavel_id = interaction.data['values'][0]
-        await interaction.response.send_message('✅ Responsável selecionado. Escolha a propriedade e clique em Continuar.', ephemeral=True)
+        await vdr_enviar_resposta(interaction,'✅ Responsável selecionado. Escolha a propriedade e clique em Continuar.', ephemeral=True)
 
     async def escolher_propriedade(self, interaction):
         if not pode_gerenciar_blindados_v820(interaction.user) or interaction.user.id != self.autor_id:
-            return await interaction.response.send_message('❌ Sem autorização.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Sem autorização.', ephemeral=True)
         self.propriedade = interaction.data['values'][0]
-        await interaction.response.send_message('✅ Propriedade definida. Clique em Continuar.', ephemeral=True)
+        await vdr_enviar_resposta(interaction,'✅ Propriedade definida. Clique em Continuar.', ephemeral=True)
 
     @discord.ui.button(label='➡️ Continuar cadastro', style=discord.ButtonStyle.success, row=2)
     async def continuar(self, interaction, button):
         if not pode_gerenciar_blindados_v820(interaction.user) or interaction.user.id != self.autor_id:
-            return await interaction.response.send_message('❌ Sem autorização.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Sem autorização.', ephemeral=True)
         if not self.responsavel_id:
-            return await interaction.response.send_message('❌ Selecione primeiro o membro responsável pela garagem.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Selecione primeiro o membro responsável pela garagem.', ephemeral=True)
         try:
             membro = interaction.guild.get_member(int(self.responsavel_id)) or await interaction.guild.fetch_member(int(self.responsavel_id))
         except discord.HTTPException:
-            return await interaction.response.send_message('❌ O responsável não foi encontrado neste servidor.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ O responsável não foi encontrado neste servidor.', ephemeral=True)
         if membro.bot:
-            return await interaction.response.send_message('❌ Escolha um membro, não um bot.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Escolha um membro, não um bot.', ephemeral=True)
         await interaction.response.send_modal(CadastrarBlindadoModal(membro.id, self.propriedade))
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -27487,7 +27493,7 @@ class CadastrarBlindadoModal(discord.ui.Modal, title='🚗 Cadastrar Blindado'):
 
     async def on_submit(self, interaction):
         if not pode_gerenciar_blindados_v820(interaction.user):
-            return await interaction.response.send_message('❌ Somente 01, 02, 03 e Gerência podem cadastrar.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Somente 01, 02, 03 e Gerência podem cadastrar.', ephemeral=True)
         await interaction.response.defer(ephemeral=True)
         try:
             placa = normalizar_placa_blindado_v820(self.placa.value)
@@ -27520,7 +27526,7 @@ class CadastrarBlindadoModal(discord.ui.Modal, title='🚗 Cadastrar Blindado'):
                         (blindado_id, valor, dias, registrado_por, operacao, custeador, observacao)
                         VALUES ($1,$2,$3,$4,'cadastro',$5,'Taxa inicial informada; sem movimentação automática do caixa')''',
                         bid, valor, dias, str(interaction.user.id), 'FACCAO' if self.propriedade == 'PARTICULAR' else 'NAO_APLICAVEL')
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 f'✅ **Blindado #{bid} cadastrado**\n🚙 {self.veiculo.value.upper()} • `{placa}`\n'
                 f'👤 {self.passaporte.value} - {membro.display_name}\n'
                 f"🏴 Propriedade: {'Particular — taxa por conta da facção' if self.propriedade == 'PARTICULAR' else 'Facção'}\n"
@@ -27528,12 +27534,12 @@ class CadastrarBlindadoModal(discord.ui.Modal, title='🚗 Cadastrar Blindado'):
                 'ℹ️ Nenhum débito foi realizado no caixa.', ephemeral=True)
             await atualizar_painel_blindados_v820()
         except (ValueError, RuntimeError) as erro:
-            await interaction.followup.send(f'❌ {erro}', ephemeral=True)
+            await vdr_enviar_followup(interaction,f'❌ {erro}', ephemeral=True)
         except asyncpg.UniqueViolationError:
-            await interaction.followup.send('❌ Essa placa já existe no cadastro ativo.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Essa placa já existe no cadastro ativo.', ephemeral=True)
         except Exception:
             logger.exception('❌ Erro cadastrado blindado no PATCH 002')
-            await interaction.followup.send('❌ Falha no cadastro; confira os logs do Railway.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Falha no cadastro; confira os logs do Railway.', ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: EditarBlindadoModal
@@ -27552,7 +27558,7 @@ class EditarBlindadoModal(discord.ui.Modal, title='✏️ Editar Blindado'):
 
     async def on_submit(self, interaction):
         if not pode_gerenciar_blindados_v820(interaction.user):
-            return await interaction.response.send_message('❌ Sem permissão.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Sem permissão.', ephemeral=True)
         await interaction.response.defer(ephemeral=True)
         try:
             propriedade = normalizar_texto(self.propriedade.value).replace('ç', 'c').upper()
@@ -27586,15 +27592,15 @@ class EditarBlindadoModal(discord.ui.Modal, title='✏️ Editar Blindado'):
                         json.dumps({'modelo': self.modelo.value.strip().upper(), 'placa': placa,
                                     'passaporte': self.passaporte.value.strip(), 'responsavel': self.responsavel.value.strip(),
                                     'propriedade': propriedade}))
-            await interaction.followup.send(f'✅ Blindado #{self.blindado_id} atualizado com auditoria.', ephemeral=True)
+            await vdr_enviar_followup(interaction,f'✅ Blindado #{self.blindado_id} atualizado com auditoria.', ephemeral=True)
             await atualizar_painel_blindados_v820()
         except (ValueError, RuntimeError) as erro:
-            await interaction.followup.send(f'❌ {erro}', ephemeral=True)
+            await vdr_enviar_followup(interaction,f'❌ {erro}', ephemeral=True)
         except asyncpg.UniqueViolationError:
-            await interaction.followup.send('❌ Placa duplicada.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Placa duplicada.', ephemeral=True)
         except Exception:
             logger.exception('❌ Edição de blindado #%s', self.blindado_id)
-            await interaction.followup.send('❌ Falha na edição. Consulte logs.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Falha na edição. Consulte logs.', ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: RenovarBlindadoModal
@@ -27610,7 +27616,7 @@ class RenovarBlindadoModal(discord.ui.Modal, title='💰 Registrar Taxa / Renova
 
     async def on_submit(self, interaction):
         if not pode_gerenciar_blindados_v820(interaction.user):
-            return await interaction.response.send_message('❌ Somente 01, 02, 03 e Gerência podem registrar taxas.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Somente 01, 02, 03 e Gerência podem registrar taxas.', ephemeral=True)
         await interaction.response.defer(ephemeral=True)
         try:
             valor = safe_int(self.valor.value)
@@ -27655,16 +27661,16 @@ class RenovarBlindadoModal(discord.ui.Modal, title='💰 Registrar Taxa / Renova
                     await self.mensagem_original.edit(embed=embed, view=None)
                 except discord.HTTPException:
                     logger.exception('⚠️ Taxa salva, mas falhou atualização do alerta')
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 f'✅ Taxa do blindado #{self.blindado_id} registrada: {formatar_dinheiro(valor)}.\n'
                 f'📅 Novo vencimento: {nova_data:%d/%m/%Y}.\n'
                 'ℹ️ Nenhuma movimentação automática foi lançada no caixa.', ephemeral=True)
             await atualizar_painel_blindados_v820()
         except (ValueError, RuntimeError) as erro:
-            await interaction.followup.send(f'❌ {erro}', ephemeral=True)
+            await vdr_enviar_followup(interaction,f'❌ {erro}', ephemeral=True)
         except Exception:
             logger.exception('❌ Renovação do blindado #%s', self.blindado_id)
-            await interaction.followup.send('❌ Falha na renovação. Consulte logs.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Falha na renovação. Consulte logs.', ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: AlertaVencimentoView
@@ -27677,7 +27683,7 @@ class AlertaVencimentoView(discord.ui.View):
     @discord.ui.button(label='💰 Dar Baixa / Pago', style=discord.ButtonStyle.success, custom_id='blindado_baixa')
     async def dar_baixa(self, interaction, button):
         if not pode_gerenciar_blindados_v820(interaction.user):
-            return await interaction.response.send_message('❌ Somente 01, 02, 03 e Gerência.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Somente 01, 02, 03 e Gerência.', ephemeral=True)
         await interaction.response.send_modal(RenovarBlindadoModal(self.blindado_id, interaction.message))
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -27716,29 +27722,29 @@ class BlindadosSelecionarVeiculoView(discord.ui.View):
 
     async def anterior(self, interaction):
         if interaction.user.id != self.autor_id or not pode_gerenciar_blindados_v820(interaction.user):
-            return await interaction.response.send_message('❌ Sem autorização.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Sem autorização.', ephemeral=True)
         self.pagina -= 1
         self.montar()
         await interaction.response.edit_message(view=self)
 
     async def proximo(self, interaction):
         if interaction.user.id != self.autor_id or not pode_gerenciar_blindados_v820(interaction.user):
-            return await interaction.response.send_message('❌ Sem autorização.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Sem autorização.', ephemeral=True)
         self.pagina += 1
         self.montar()
         await interaction.response.edit_message(view=self)
 
     async def escolher(self, interaction):
         if interaction.user.id != self.autor_id or not pode_gerenciar_blindados_v820(interaction.user):
-            return await interaction.response.send_message('❌ Sem autorização.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Sem autorização.', ephemeral=True)
         blindado_id = int(interaction.data['values'][0])
         pool = await get_pool()
         if not pool:
-            return await interaction.response.send_message('❌ Banco indisponível.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Banco indisponível.', ephemeral=True)
         async with pool.acquire() as conn:
             row = await conn.fetchrow('SELECT * FROM blindados WHERE id=$1 AND ativo=TRUE', blindado_id)
         if row is None:
-            return await interaction.response.send_message('❌ Blindado não encontrado.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Blindado não encontrado.', ephemeral=True)
         if self.acao == 'editar':
             return await interaction.response.send_modal(EditarBlindadoModal(row))
         if self.acao == 'taxa':
@@ -27755,7 +27761,7 @@ class BlindadosSelecionarVeiculoView(discord.ui.View):
             f"**Situação:** {dados['status']}\n"
             f"**Vencimento:** {dados['data_vencimento'].strftime('%d/%m/%Y') if dados['data_vencimento'] else '—'}"
         )
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+        await vdr_enviar_resposta(interaction,embed=embed, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: PainelBlindadosView
@@ -27767,22 +27773,22 @@ class PainelBlindadosView(discord.ui.View):
     @discord.ui.button(label='🚗 Cadastrar Blindado', style=discord.ButtonStyle.primary, custom_id='blindado_cadastrar', row=0)
     async def cadastrar(self, interaction, button):
         if not pode_gerenciar_blindados_v820(interaction.user):
-            return await interaction.response.send_message('❌ Apenas 01, 02, 03 e Gerência.', ephemeral=True)
-        await interaction.response.send_message('Selecione o responsável na garagem e indique a propriedade:',
+            return await vdr_enviar_resposta(interaction,'❌ Apenas 01, 02, 03 e Gerência.', ephemeral=True)
+        await vdr_enviar_resposta(interaction,'Selecione o responsável na garagem e indique a propriedade:',
                                                 view=BlindadosSelecionarResponsavelView(interaction.user.id), ephemeral=True)
 
     async def selecionar(self, interaction, acao):
         if not pode_gerenciar_blindados_v820(interaction.user):
-            return await interaction.response.send_message('❌ Apenas 01, 02, 03 e Gerência.', ephemeral=True)
+            return await vdr_enviar_resposta(interaction,'❌ Apenas 01, 02, 03 e Gerência.', ephemeral=True)
         await interaction.response.defer(ephemeral=True)
         pool = await get_pool()
         if not pool:
-            return await interaction.followup.send('❌ Banco indisponível.', ephemeral=True)
+            return await vdr_enviar_followup(interaction,'❌ Banco indisponível.', ephemeral=True)
         async with pool.acquire() as conn:
             rows = await conn.fetch('SELECT * FROM blindados WHERE ativo=TRUE ORDER BY id DESC')
         if not rows:
-            return await interaction.followup.send('Nenhum blindado cadastrado ainda.', ephemeral=True)
-        await interaction.followup.send('Selecione o veículo para ' + {'editar':'editar','taxa':'registrar taxa','consultar':'consultar'}[acao] + ':',
+            return await vdr_enviar_followup(interaction,'Nenhum blindado cadastrado ainda.', ephemeral=True)
+        await vdr_enviar_followup(interaction,'Selecione o veículo para ' + {'editar':'editar','taxa':'registrar taxa','consultar':'consultar'}[acao] + ':',
                                         view=BlindadosSelecionarVeiculoView(rows, acao, interaction.user.id), ephemeral=True)
 
     @discord.ui.button(label='✏️ Editar', style=discord.ButtonStyle.secondary, custom_id='blindado_editar_v820', row=0)
@@ -28189,12 +28195,12 @@ class PainelGruposView(discord.ui.View):
         try:
             grupo_id = interaction.data["values"][0]
             if grupo_id == "none":
-                await interaction.response.send_message("📭 Nenhum grupo selecionado.", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"📭 Nenhum grupo selecionado.", ephemeral=True)
                 return
             await interaction.response.defer(ephemeral=True)
             dados = await carregar_grupo_db(grupo_id)
             if not dados:
-                await interaction.followup.send("❌ GRUPO NÃO ENCONTRADO!", ephemeral=True)
+                await vdr_enviar_followup(interaction,"❌ GRUPO NÃO ENCONTRADO!", ephemeral=True)
                 return
             compras = await carregar_compras_grupo_db(grupo_id)
             tipo_org = dados.get('tipo_org', 'PISTA SEM PAINEL')
@@ -28222,10 +28228,10 @@ class PainelGruposView(discord.ui.View):
             if dados.get('observacoes'):
                 embed.add_field(name="📝 OBS", value=dados['observacoes'], inline=False)
             view = GrupoView(grupo_id, dados['nome_org'])
-            await interaction.followup.send(embed=embed, view=view, ephemeral=True)
+            await vdr_enviar_followup(interaction,embed=embed, view=view, ephemeral=True)
         except Exception as e:
             logger.error(f"❌ ERRO: {e}")
-            await interaction.followup.send(f"❌ ERRO: {str(e)[:100]}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ ERRO: {str(e)[:100]}", ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: interaction_check
@@ -28236,7 +28242,7 @@ class PainelGruposView(discord.ui.View):
             is_admin = interaction.user.guild_permissions.administrator
             is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID] for r in interaction.user.roles)
             if not is_admin and not is_gerente:
-                await interaction.response.send_message("❌ APENAS ADM OU GERENTES!", ephemeral=True)
+                await vdr_enviar_resposta(interaction,"❌ APENAS ADM OU GERENTES!", ephemeral=True)
                 return False
             view = EscolherTipoView("registrar")
             embed = vdr_next_embed(
@@ -28251,12 +28257,12 @@ class PainelGruposView(discord.ui.View):
                 ),
                 color=0x3498db
             )
-            await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+            await vdr_enviar_resposta(interaction,embed=embed, view=view, ephemeral=True)
             return False
         elif custom_id == "atualizar_padrao":
             await interaction.response.defer(ephemeral=True)
             await recriar_painel_grupos()
-            await interaction.followup.send("✅ PAINEL ATUALIZADO!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"✅ PAINEL ATUALIZADO!", ephemeral=True)
             return False
         elif custom_id.startswith("anterior_"):
             nova_pagina = self.pagina_atual - 1
@@ -28272,7 +28278,7 @@ class PainelGruposView(discord.ui.View):
             await interaction.response.defer(ephemeral=True)
             grupos = await carregar_grupos_db()
             if not grupos:
-                await interaction.followup.send("📭 Nenhum grupo ativo cadastrado.", ephemeral=True)
+                await vdr_enviar_followup(interaction,"📭 Nenhum grupo ativo cadastrado.", ephemeral=True)
                 return False
             LARGURA_NOME = 30
             LARGURA_LIDER = 25
@@ -28291,13 +28297,13 @@ class PainelGruposView(discord.ui.View):
             relatorio += f"{'└'}{'─' * LARGURA_NOME}{'┴'}{'─' * LARGURA_LIDER}{'┴'}{'─' * LARGURA_DATA}{'┘'}\n\n"
             relatorio += f"📊 **TOTAL DE GRUPOS:** {len(grupos)}"
             if len(relatorio) > 1900:
-                await interaction.followup.send(
+                await vdr_enviar_followup(interaction,
                     content="📋 Relatório de Grupos",
                     file=discord.File(io.BytesIO(relatorio.encode('utf-8')), filename="relatorio_grupos.txt"),
                     ephemeral=True
                 )
             else:
-                await interaction.followup.send(f"```prolog\n{relatorio}\n```", ephemeral=True)
+                await vdr_enviar_followup(interaction,f"```prolog\n{relatorio}\n```", ephemeral=True)
             return False
         return True
 
@@ -28331,7 +28337,7 @@ class PainelGruposView(discord.ui.View):
             await interaction.message.edit(embed=embed, view=nova_view)
         except Exception as e:
             logger.error(f"❌ Erro ao recarregar painel: {e}")
-            await interaction.followup.send(f"❌ Erro ao recarregar: {e}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ Erro ao recarregar: {e}", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: GrupoView
@@ -28361,10 +28367,10 @@ class GrupoView(discord.ui.View):
         is_admin = interaction.user.guild_permissions.administrator
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID] for r in interaction.user.roles)
         if not is_admin and not is_gerente:
-            await interaction.response.send_message("❌ APENAS ADM OU GERENTES!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ APENAS ADM OU GERENTES!", ephemeral=True)
             return
         view = ConfirmarDesativarView(self.grupo_id, self.nome_org)
-        await interaction.response.send_message(f"⚠️ **DESATIVAR GRUPO {self.nome_org}?**\nO grupo não aparecerá mais no painel.", view=view, ephemeral=True)
+        await vdr_enviar_resposta(interaction,f"⚠️ **DESATIVAR GRUPO {self.nome_org}?**\nO grupo não aparecerá mais no painel.", view=view, ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: interaction_check
@@ -28392,11 +28398,11 @@ class GrupoView(discord.ui.View):
         is_admin = interaction.user.guild_permissions.administrator
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID] for r in interaction.user.roles)
         if not is_admin and not is_gerente:
-            await interaction.response.send_message("❌ APENAS ADM OU GERENTES!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ APENAS ADM OU GERENTES!", ephemeral=True)
             return
         dados = await carregar_grupo_db(self.grupo_id)
         if not dados:
-            await interaction.response.send_message("❌ GRUPO NÃO ENCONTRADO!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ GRUPO NÃO ENCONTRADO!", ephemeral=True)
             return
         view = EscolherTipoView("editar", {"grupo_id": self.grupo_id, "dados": dados})
         embed = vdr_next_embed(
@@ -28412,7 +28418,7 @@ class GrupoView(discord.ui.View):
             ),
             color=0x3498db
         )
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        await vdr_enviar_resposta(interaction,embed=embed, view=view, ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: excluir
@@ -28421,10 +28427,10 @@ class GrupoView(discord.ui.View):
         is_admin = interaction.user.guild_permissions.administrator
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID] for r in interaction.user.roles)
         if not is_admin and not is_gerente:
-            await interaction.response.send_message("❌ APENAS ADM OU GERENTES!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ APENAS ADM OU GERENTES!", ephemeral=True)
             return
         view = ConfirmarExcluirView(self.grupo_id, self.nome_org)
-        await interaction.response.send_message(f"⚠️ **EXCLUIR {self.nome_org}?**", view=view, ephemeral=True)
+        await vdr_enviar_resposta(interaction,f"⚠️ **EXCLUIR {self.nome_org}?**", view=view, ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: compras
@@ -28445,7 +28451,7 @@ class GrupoView(discord.ui.View):
             embed.add_field(name="📦 TOTAL", value=f"**{fmt_num(total)}** PACOTES\n💰 {formatar_dinheiro(total_valor)}", inline=False)
         else:
             embed.add_field(name="📭 NENHUMA COMPRA", value="ESTE GRUPO AINDA NÃO REALIZOU COMPRAS.", inline=False)
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: ConfirmarExcluirView
@@ -28516,13 +28522,13 @@ class ConfirmarExcluirView(discord.ui.View):
             logger.error(f"❌ Erro ao auditar exclusão de grupo: {e}")
 
         await recriar_painel_grupos()
-        await interaction.followup.send(f"✅ **GRUPO {self.nome_org} EXCLUÍDO!**", ephemeral=True)
+        await vdr_enviar_followup(interaction,f"✅ **GRUPO {self.nome_org} EXCLUÍDO!**", ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: cancelar
     # ────────────────────────────────────────────────────────────────────────────────
     async def cancelar(self, interaction: discord.Interaction):
-        await interaction.response.send_message("❌ CANCELADO.", ephemeral=True)
+        await vdr_enviar_resposta(interaction,"❌ CANCELADO.", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: ConfirmarDesativarView
@@ -28596,13 +28602,13 @@ class ConfirmarDesativarView(discord.ui.View):
             logger.error(f"❌ Erro ao auditar desativação de grupo: {e}")
 
         await recriar_painel_grupos()
-        await interaction.followup.send(f"✅ **GRUPO {self.nome_org} DESATIVADO!**", ephemeral=True)
+        await vdr_enviar_followup(interaction,f"✅ **GRUPO {self.nome_org} DESATIVADO!**", ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: cancelar
     # ────────────────────────────────────────────────────────────────────────────────
     async def cancelar(self, interaction: discord.Interaction):
-        await interaction.response.send_message("❌ CANCELADO.", ephemeral=True)
+        await vdr_enviar_resposta(interaction,"❌ CANCELADO.", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: EscolherTipoView
@@ -28631,7 +28637,7 @@ class EscolherTipoView(discord.ui.View):
     async def interaction_check(self, interaction: discord.Interaction):
         custom_id = interaction.data.get("custom_id", "")
         if custom_id == "cancelar_tipo":
-            await interaction.response.send_message("❌ OPERAÇÃO CANCELADA.", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ OPERAÇÃO CANCELADA.", ephemeral=True)
             try:
                 await interaction.message.delete()
             except:
@@ -28720,9 +28726,9 @@ class RegistrarGrupoModal(discord.ui.Modal, title="📋 REGISTRAR NOVO GRUPO"):
                 logger.error(f"❌ Erro ao auditar criação de grupo: {e}")
 
             await recriar_painel_grupos()
-            await interaction.followup.send(f"✅ **GRUPO {self.nome_org.value.upper()} REGISTRADO!**", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"✅ **GRUPO {self.nome_org.value.upper()} REGISTRADO!**", ephemeral=True)
         else:
-            await interaction.followup.send(f"❌ **ERRO AO REGISTRAR GRUPO!** Verifique os logs.", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ **ERRO AO REGISTRAR GRUPO!** Verifique os logs.", ephemeral=True)
         await asyncio.sleep(5)
         try:
             await interaction.delete_original_response()
@@ -28805,7 +28811,7 @@ class EditarGrupoModal(discord.ui.Modal, title="✏️ EDITAR GRUPO"):
             logger.error(f"❌ Erro ao auditar edição de grupo: {e}")
 
         await recriar_painel_grupos()
-        await interaction.followup.send(f"✅ **GRUPO {self.nome_org.value.upper()} ATUALIZADO!**", ephemeral=True)
+        await vdr_enviar_followup(interaction,f"✅ **GRUPO {self.nome_org.value.upper()} ATUALIZADO!**", ephemeral=True)
         await asyncio.sleep(5)
         try:
             await interaction.delete_original_response()
@@ -28860,7 +28866,7 @@ class CopiarMensagemView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     @discord.ui.button(label="📋 Copiar Mensagem", style=discord.ButtonStyle.success, custom_id="copiar_mensagem", emoji="📋")
     async def copiar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message(
+        await vdr_enviar_resposta(interaction,
             f"✅ **Mensagem copiada!**\n\nUse `Ctrl+C` para copiar a mensagem abaixo:\n\n```\n{self.mensagem}\n```",
             ephemeral=True
         )
@@ -28910,7 +28916,7 @@ class MensagemPedidoProntoModal(discord.ui.Modal, title="📦 Pedido Pronto"):
         embed.add_field(name="📌 DETALHES", value=f"👤 Gerado por: {interaction.user.mention}\n📅 {agora().strftime('%d/%m/%Y %H:%M:%S')}", inline=False)
         embed.set_footer(text="🛡 Vida Rasa 442 • Clique em 'Copiar' para copiar", icon_url=bot.user.display_avatar.url if bot.user else None)
         view = CopiarMensagemView(mensagem)
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        await vdr_enviar_resposta(interaction,embed=embed, view=view, ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: on_error
@@ -28950,7 +28956,7 @@ Caso ainda tenha interesse, será necessário realizar um novo pedido.
         embed.add_field(name="📌 DETALHES", value=f"👤 Gerado por: {interaction.user.mention}\n📅 {agora().strftime('%d/%m/%Y %H:%M:%S')}", inline=False)
         embed.set_footer(text="🛡 Vida Rasa 442 • Clique em 'Copiar' para copiar", icon_url=bot.user.display_avatar.url if bot.user else None)
         view = CopiarMensagemView(mensagem)
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        await vdr_enviar_resposta(interaction,embed=embed, view=view, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: MensagemPedidoFinalizadoModal
@@ -28983,7 +28989,7 @@ Agradecemos pela preferência!
         embed.add_field(name="📌 DETALHES", value=f"👤 Gerado por: {interaction.user.mention}\n📅 {agora().strftime('%d/%m/%Y %H:%M:%S')}", inline=False)
         embed.set_footer(text="🛡 Vida Rasa 442 • Clique em 'Copiar' para copiar", icon_url=bot.user.display_avatar.url if bot.user else None)
         view = CopiarMensagemView(mensagem)
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        await vdr_enviar_resposta(interaction,embed=embed, view=view, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: MensagemPagamentoPendenteModal
@@ -29023,7 +29029,7 @@ class MensagemPagamentoPendenteModal(discord.ui.Modal, title="🔔 Pagamento Pen
         embed.add_field(name="📌 DETALHES", value=f"👤 Gerado por: {interaction.user.mention}\n💰 Valor: R$ {valor_formatado}\n📱 PIX: {self.pix.value}\n📅 {agora().strftime('%d/%m/%Y %H:%M:%S')}", inline=False)
         embed.set_footer(text="🛡 Vida Rasa 442 • Clique em 'Copiar' para copiar", icon_url=bot.user.display_avatar.url if bot.user else None)
         view = CopiarMensagemView(mensagem)
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        await vdr_enviar_resposta(interaction,embed=embed, view=view, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: MensagemPendenciaPagamentoModal
@@ -29064,7 +29070,7 @@ Obrigado!"""
         embed.add_field(name="📌 DETALHES", value=f"👤 Gerado por: {interaction.user.mention}\n💰 Valor: R$ {valor_formatado}\n📱 PIX: {self.pix.value}\n📅 {agora().strftime('%d/%m/%Y %H:%M:%S')}", inline=False)
         embed.set_footer(text="🛡 Vida Rasa 442 • Clique em 'Copiar' para copiar", icon_url=bot.user.display_avatar.url if bot.user else None)
         view = CopiarMensagemView(mensagem)
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        await vdr_enviar_resposta(interaction,embed=embed, view=view, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: MensagemEntregaParcialModal
@@ -29107,7 +29113,7 @@ class MensagemEntregaParcialModal(discord.ui.Modal, title="📦 Entrega Parcial"
         embed.add_field(name="📌 DETALHES", value=f"👤 Gerado por: {interaction.user.mention}\n📦 {atual}/{total}\n📅 {agora().strftime('%d/%m/%Y %H:%M:%S')}", inline=False)
         embed.set_footer(text="🛡 Vida Rasa 442 • Clique em 'Copiar' para copiar", icon_url=bot.user.display_avatar.url if bot.user else None)
         view = CopiarMensagemView(mensagem)
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        await vdr_enviar_resposta(interaction,embed=embed, view=view, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: MensagemAvisoEntregaParcialModal
@@ -29151,7 +29157,7 @@ class MensagemAvisoEntregaParcialModal(discord.ui.Modal, title="🔔 Aviso Entre
         embed.add_field(name="📌 DETALHES", value=f"👤 Gerado por: {interaction.user.mention}\n📦 {atual}/{total}\n💰 R$ {valor_formatado}\n📱 PIX: {self.pix.value}\n📅 {agora().strftime('%d/%m/%Y %H:%M:%S')}", inline=False)
         embed.set_footer(text="🛡 Vida Rasa 442 • Clique em 'Copiar' para copiar", icon_url=bot.user.display_avatar.url if bot.user else None)
         view = CopiarMensagemView(mensagem)
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        await vdr_enviar_resposta(interaction,embed=embed, view=view, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: MensagemPendenciaProximaEntregaModal
@@ -29194,7 +29200,7 @@ Assim que o pagamento for identificado, daremos continuidade às próximas entre
         embed.add_field(name="📌 DETALHES", value=f"👤 Gerado por: {interaction.user.mention}\n💰 R$ {valor_formatado}\n📱 PIX: {self.pix.value}\n📅 {agora().strftime('%d/%m/%Y %H:%M:%S')}", inline=False)
         embed.set_footer(text="🛡 Vida Rasa 442 • Clique em 'Copiar' para copiar", icon_url=bot.user.display_avatar.url if bot.user else None)
         view = CopiarMensagemView(mensagem)
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        await vdr_enviar_resposta(interaction,embed=embed, view=view, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: SelecionarMensagemView
@@ -29374,7 +29380,7 @@ class MenuMensagensView(discord.ui.View):
         )
         embed.set_footer(text="🛡 Vida Rasa 442 • Clique no botão correspondente", icon_url=bot.user.display_avatar.url if bot.user else None)
         view = SelecionarMensagemView()
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        await vdr_enviar_resposta(interaction,embed=embed, view=view, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: enviar_painel_mensagens
@@ -30534,7 +30540,7 @@ async def cmd_testar_resumo_ia(ctx):
         await interaction.response.defer(ephemeral=False)
         resumo = await _executar_resumo_ia()
         for i in range(0, len(resumo), 1900):
-            await interaction.followup.send(resumo[i:i + 1900])
+            await vdr_enviar_followup(interaction,resumo[i:i + 1900])
             await asyncio.sleep(0.5)
 
     # ────────────────────────────────────────────────────────────────────────────────
@@ -30545,7 +30551,7 @@ async def cmd_testar_resumo_ia(ctx):
         inicio = agora() - timedelta(days=7)
         resumo = await _executar_resumo_ia(data_inicio=inicio)
         for i in range(0, len(resumo), 1900):
-            await interaction.followup.send(resumo[i:i + 1900])
+            await vdr_enviar_followup(interaction,resumo[i:i + 1900])
             await asyncio.sleep(0.5)
 
     btn_hoje = discord.ui.Button(label="📅 Só hoje", style=discord.ButtonStyle.primary)
@@ -31047,12 +31053,12 @@ class AuditoriaUsuarioModal(discord.ui.Modal, title="👤 AUDITORIA POR USUÁRIO
                     break
 
         if not user_id:
-            await interaction.followup.send("❌ Usuário não encontrado!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Usuário não encontrado!", ephemeral=True)
             return
 
         registros = await buscar_auditoria(autor_id=user_id, limite=20)
         if not registros:
-            await interaction.followup.send(f"📭 Nenhuma ação registrada para <@{user_id}>.", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"📭 Nenhuma ação registrada para <@{user_id}>.", ephemeral=True)
             return
 
         nome = "Desconhecido"
@@ -31082,7 +31088,7 @@ class AuditoriaUsuarioModal(discord.ui.Modal, title="👤 AUDITORIA POR USUÁRIO
             embed.add_field(name=f"{emoji} #{r['id']}", value=texto[:1024], inline=True)
 
         embed.set_footer(text=f"🛡 Vida Rasa 442 • {agora().strftime('%d/%m/%Y %H:%M:%S')}")
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: AuditoriaBuscarModal
@@ -31107,7 +31113,7 @@ class AuditoriaBuscarModal(discord.ui.Modal, title="🔎 BUSCAR NA AUDITORIA"):
 
         registros = await buscar_auditoria(termo=termo, limite=30)
         if not registros:
-            await interaction.followup.send(f"📭 Nenhum resultado para **{termo}**.", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"📭 Nenhum resultado para **{termo}**.", ephemeral=True)
             return
 
         embed = vdr_next_embed(
@@ -31132,7 +31138,7 @@ class AuditoriaBuscarModal(discord.ui.Modal, title="🔎 BUSCAR NA AUDITORIA"):
             embed.set_footer(text=f"⚠️ Mostrando 20 de {len(registros)}")
         else:
             embed.set_footer(text=f"🛡 Vida Rasa 442 • {agora().strftime('%d/%m/%Y %H:%M:%S')}")
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: EscolherModuloView
@@ -31154,7 +31160,7 @@ class EscolherModuloView(discord.ui.View):
         await interaction.response.defer(ephemeral=True)
         registros = await buscar_auditoria(modulo=modulo, limite=20)
         if not registros:
-            await interaction.followup.send(f"📭 Nenhum registro no módulo **{nome}**.", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"📭 Nenhum registro no módulo **{nome}**.", ephemeral=True)
             return
 
         embed = vdr_next_embed(
@@ -31174,7 +31180,7 @@ class EscolherModuloView(discord.ui.View):
             embed.add_field(name=f"{emoji} #{r['id']}", value=texto[:1024], inline=True)
 
         embed.set_footer(text=f"🛡 Vida Rasa 442 • {agora().strftime('%d/%m/%Y %H:%M:%S')}")
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: m_metas
@@ -31248,7 +31254,7 @@ class PainelAuditoriaView(discord.ui.View):
             for r in interaction.user.roles
         )
         if not is_admin and not is_gerente:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 "❌ Apenas **ADM** ou **GERENTES** podem consultar a auditoria!",
                 ephemeral=True
             )
@@ -31272,7 +31278,7 @@ class PainelAuditoriaView(discord.ui.View):
 
         registros = await buscar_auditoria(limite=20)
         if not registros:
-            await interaction.followup.send("📭 Nenhum registro de auditoria.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"📭 Nenhum registro de auditoria.", ephemeral=True)
             return
 
         embed = vdr_next_embed(
@@ -31293,7 +31299,7 @@ class PainelAuditoriaView(discord.ui.View):
             embed.add_field(name=f"{emoji} #{r['id']}", value=texto[:1024], inline=True)
 
         embed.set_footer(text=f"🛡 Vida Rasa 442 • {agora().strftime('%d/%m/%Y %H:%M:%S')}")
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: btn_usuario
@@ -31325,7 +31331,7 @@ class PainelAuditoriaView(discord.ui.View):
         if not await self._checar_permissao(interaction):
             return
         view = EscolherModuloView()
-        await interaction.response.send_message(
+        await vdr_enviar_resposta(interaction,
             "🎯 **Selecione o módulo para consultar:**",
             view=view,
             ephemeral=True
@@ -31348,7 +31354,7 @@ class PainelAuditoriaView(discord.ui.View):
 
         stats = await estatisticas_auditoria(dias=7)
         if not stats or stats.get("total", 0) == 0:
-            await interaction.followup.send("📭 Nenhum registro nos últimos 7 dias.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"📭 Nenhum registro nos últimos 7 dias.", ephemeral=True)
             return
 
         embed = vdr_next_embed(
@@ -31379,7 +31385,7 @@ class PainelAuditoriaView(discord.ui.View):
             embed.add_field(name="🎬 TOP AÇÕES", value=texto_acoes, inline=False)
 
         embed.set_footer(text=f"🛡 Vida Rasa 442 • {agora().strftime('%d/%m/%Y %H:%M:%S')}")
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        await vdr_enviar_followup(interaction,embed=embed, ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: btn_buscar
@@ -31412,7 +31418,7 @@ class PainelAuditoriaView(discord.ui.View):
             return
         await interaction.response.defer(ephemeral=True)
         await enviar_painel_auditoria()
-        await interaction.followup.send("✅ Painel atualizado!", ephemeral=True)
+        await vdr_enviar_followup(interaction,"✅ Painel atualizado!", ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: btn_indicacoes
@@ -31425,14 +31431,14 @@ class PainelAuditoriaView(discord.ui.View):
         
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
 
         async with pool.acquire() as conn:
             registros = await conn.fetch("SELECT * FROM indicacoes ORDER BY data_registro ASC")
 
         if not registros:
-            await interaction.followup.send("📭 Nenhuma indicação registrada até o momento.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"📭 Nenhuma indicação registrada até o momento.", ephemeral=True)
             return
 
         linhas = []
@@ -31460,7 +31466,7 @@ class PainelAuditoriaView(discord.ui.View):
         texto_final = "\n".join(linhas)
         arquivo = discord.File(io.BytesIO(texto_final.encode("utf-8")), filename="historico_indicacoes.txt")
 
-        await interaction.followup.send(content="📎 **Arquivo de Histórico de Indicações gerado com sucesso!**", file=arquivo, ephemeral=True)
+        await vdr_enviar_followup(interaction,content="📎 **Arquivo de Histórico de Indicações gerado com sucesso!**", file=arquivo, ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: enviar_painel_auditoria
@@ -32300,6 +32306,23 @@ async def next_royal_preparar_administracao():
             detalhe TEXT NOT NULL,
             criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )""")
+        # PATCH 025: memória rotativa da personalidade, isolada dos dados financeiros.
+        await conn.execute("""CREATE TABLE IF NOT EXISTS vida_rasa_personalidade (
+            guild_id BIGINT NOT NULL, usuario_id BIGINT NOT NULL,
+            interacoes BIGINT NOT NULL DEFAULT 0,
+            erros_recentes INTEGER NOT NULL DEFAULT 0,
+            ultimas_frases TEXT NOT NULL DEFAULT '[]',
+            atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (guild_id, usuario_id)
+        )""")
+        await conn.execute("""CREATE TABLE IF NOT EXISTS vida_rasa_code_engine (
+            solicitacao_id BIGINT PRIMARY KEY REFERENCES next_royal_solicitacoes(id),
+            etapa TEXT NOT NULL DEFAULT 'PENDENTE',
+            referencia_externa TEXT,
+            link_revisao TEXT,
+            ultimo_resumo TEXT,
+            atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )""")
 
 
 async def next_royal_log_admin(interaction, acao, detalhe):
@@ -32321,10 +32344,10 @@ async def next_royal_embed_admin():
     total = len(estado['checagens'])
     avatar = bot.user.display_avatar.url if bot.user else None
     embed = vdr_next_embed(
-        title='👑 CENTRAL ADMINISTRATIVA',
+        title='👑 VIDA RASA 442 • CENTRAL ADMINISTRATIVA',
         description=(
-            '**VDR 442  /  NEXT ROYAL**\n'
-            'Gerenciamento de canais, sistemas, testes e manutenção.\n'
+            '**VIDA RASA 442**\n'
+            'Criação, revisão de código, testes, instalação e manutenção.\n'
             '\n**━━━━━━━━━━━━━━━━━━━━**\n'
             f'📡 **INFRAESTRUTURA:** {ok}/{total} verificações disponíveis\n'
             'Os indicadores verificam canais e conectividade; não substituem testes funcionais.'
@@ -32346,17 +32369,17 @@ async def next_royal_embed_admin():
     embed.add_field(name='⏱️ TAREFAS', value=(f"{estado['tarefas_ativas']}/{estado['tarefas']} ativas"
                     if estado['tarefas'] else 'Não verificado'), inline=True)
     embed.add_field(name='🏗️ CRIAÇÃO E INSTALAÇÃO',
-                    value='Crie canais, solicite sistemas e reinstale **painéis existentes**.', inline=False)
+                    value='Crie canais, solicite sistemas e opere o **Code Engine** (após configurar o worker isolado).', inline=False)
     embed.add_field(name='🧪 TESTES E OPERAÇÕES',
-                    value='Testes sem movimentações financeiras, comandos e histórico.', inline=False)
+                    value='Testes sem movimentações financeiras, comandos, histórico e memória de personalidade.', inline=False)
     embed.set_author(name='👑 VIDA RASA 442 • ADMINISTRAÇÃO', icon_url=avatar)
     if avatar:
         embed.set_thumbnail(url=avatar)
-    embed.set_footer(text=f'VIDA RASA 442  •  NEXT ROYAL  •  {VERSAO_BOT}', icon_url=avatar)
+    embed.set_footer(text=f'VIDA RASA 442  •  {VERSAO_BOT}', icon_url=avatar)
     return embed
 
 
-class NextRoyalCriarCanalModal(discord.ui.Modal, title='🏗️ CRIAR CANAL — VDR442'):
+class NextRoyalCriarCanalModal(discord.ui.Modal, title='🏗️ CRIAR CANAL — VIDA RASA 442'):
     nome = discord.ui.TextInput(label='Nome do canal', placeholder='Ex.: registro-de-entregas', max_length=80)
     categoria = discord.ui.TextInput(label='ID da categoria (opcional)', required=False,
                                      placeholder='ID da categoria já existente', max_length=25)
@@ -32365,11 +32388,11 @@ class NextRoyalCriarCanalModal(discord.ui.Modal, title='🏗️ CRIAR CANAL — 
 
     async def on_submit(self, interaction: discord.Interaction):
         if not next_royal_admin_autorizado(interaction):
-            await interaction.response.send_message('🔒 Acesso negado.', ephemeral=True)
+            await vdr_enviar_resposta(interaction,'🔒 Acesso negado.', ephemeral=True)
             return
         if not (interaction.user.guild_permissions.manage_channels or
                 interaction.user.guild_permissions.administrator):
-            await interaction.response.send_message('🔒 Necessário ter Gerenciar Canais.', ephemeral=True)
+            await vdr_enviar_resposta(interaction,'🔒 Necessário ter Gerenciar Canais.', ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
         try:
@@ -32398,7 +32421,7 @@ class NextRoyalCriarCanalModal(discord.ui.Modal, title='🏗️ CRIAR CANAL — 
             if any(c.name.casefold() == nome_final.casefold() and c.category_id ==
                    (categoria.id if categoria else None) for c in guild.channels):
                 raise ValueError('Já existe canal com esse nome nessa categoria.')
-            reason = f'VDR442 NEXT ROYAL - criação por {interaction.user.id}'
+            reason = f'Vida Rasa 442 - criação por {interaction.user.id}'
             if tipo == 'TEXTO':
                 canal = await guild.create_text_channel(nome_final, category=categoria, reason=reason)
             else:
@@ -32407,22 +32430,22 @@ class NextRoyalCriarCanalModal(discord.ui.Modal, title='🏗️ CRIAR CANAL — 
                 await next_royal_log_admin(interaction, 'CRIAR_CANAL', f'{canal.id} | {canal.name}')
             except Exception:
                 logger.exception('PATCH 024: falha de histórico após criar canal %s', canal.id)
-            await interaction.followup.send(f'✅ Canal criado: {canal.mention}\nID: `{canal.id}`', ephemeral=True)
+            await vdr_enviar_followup(interaction,f'✅ Canal criado: {canal.mention}\nID: `{canal.id}`', ephemeral=True)
         except (ValueError, discord.Forbidden, discord.HTTPException) as erro:
-            await interaction.followup.send(f'⚠️ Não foi possível criar: {str(erro)[:800]}', ephemeral=True)
+            await vdr_enviar_followup(interaction,f'⚠️ Não foi possível criar: {str(erro)[:800]}', ephemeral=True)
         except Exception:
             logger.exception('PATCH 024: criar canal')
-            await interaction.followup.send('❌ Falha ao criar canal. Consulte os logs.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Falha ao criar canal. Consulte os logs.', ephemeral=True)
 
 
-class NextRoyalSolicitarSistemaModal(discord.ui.Modal, title='🧩 SOLICITAR SISTEMA'):
+class NextRoyalSolicitarSistemaModal(discord.ui.Modal, title='🧩 CRIAR SISTEMA'):
     titulo_sistema = discord.ui.TextInput(label='Nome do sistema', max_length=100)
     descricao = discord.ui.TextInput(label='Descreva funções e regras',
                                      style=discord.TextStyle.paragraph, max_length=1800)
 
     async def on_submit(self, interaction: discord.Interaction):
         if not next_royal_admin_autorizado(interaction):
-            await interaction.response.send_message('🔒 Acesso negado.', ephemeral=True)
+            await vdr_enviar_resposta(interaction,'🔒 Acesso negado.', ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
         try:
@@ -32436,13 +32459,13 @@ class NextRoyalSolicitarSistemaModal(discord.ui.Modal, title='🧩 SOLICITAR SIS
                     str(self.titulo_sistema.value).strip(), str(self.descricao.value).strip()
                 )
             await next_royal_log_admin(interaction, 'SOLICITAR_SISTEMA', f'#{registro} - {self.titulo_sistema.value}')
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 f'✅ Solicitação **#{registro}** registrada.\n'
-                '**Situação:** aguardando desenvolvimento e revisão.\n'
-                'O bot não instalou código novo automaticamente.', ephemeral=True)
+                '**Situação:** aguardando comando **Gerar Código** na Central.\n'
+                'Para gerar e revisar, configure o worker externo do Code Engine.', ephemeral=True)
         except Exception:
             logger.exception('PATCH 024: solicitação de sistema')
-            await interaction.followup.send('❌ Não foi possível salvar a solicitação.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Não foi possível salvar a solicitação.', ephemeral=True)
 
 
 class NextRoyalInstalarModal(discord.ui.Modal, title='📦 INSTALAR PAINEL EXISTENTE'):
@@ -32451,11 +32474,11 @@ class NextRoyalInstalarModal(discord.ui.Modal, title='📦 INSTALAR PAINEL EXIST
 
     async def on_submit(self, interaction: discord.Interaction):
         if not next_royal_admin_autorizado(interaction):
-            await interaction.response.send_message('🔒 Acesso negado.', ephemeral=True)
+            await vdr_enviar_resposta(interaction,'🔒 Acesso negado.', ephemeral=True)
             return
         nome = next_royal_chave_modulo(self.modulo.value)
         if nome not in NEXT_ROYAL_MODULOS_INSTALAVEIS:
-            await interaction.response.send_message(
+            await vdr_enviar_resposta(interaction,
                 '❌ Módulo desconhecido. Opções: ' + ', '.join(NEXT_ROYAL_MODULOS_INSTALAVEIS), ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
@@ -32468,12 +32491,315 @@ class NextRoyalInstalarModal(discord.ui.Modal, title='📦 INSTALAR PAINEL EXIST
             else:
                 await funcao()
             await next_royal_log_admin(interaction, 'ATUALIZAR_PAINEL', nome)
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 f'✅ Rotina do painel **{nome}** executada. '
                 'Confira o canal correspondente para confirmar o resultado.', ephemeral=True)
         except Exception as erro:
             logger.exception('PATCH 024: instalação de painel %s', nome)
-            await interaction.followup.send(f'❌ Falha ao instalar {nome}: {type(erro).__name__}.', ephemeral=True)
+            await vdr_enviar_followup(interaction,f'❌ Falha ao instalar {nome}: {type(erro).__name__}.', ephemeral=True)
+
+
+# ════════════════════════════════════════════════════════════════════════════════
+# PATCH 025 — VIDA RASA 442 / PERSONALIDADE COM MEMÓRIA
+# ════════════════════════════════════════════════════════════════════════════════
+
+VIDA_RASA_FALAS = {
+    'sucesso': (
+        'aí sim, meu parceiro! Tudo certo por aqui.',
+        'fechou, menor! Registrei essa bagaça certinho.',
+        'boa demais! Deu tudo certo nessa jogada.',
+        'tá na mão! Mais uma resolvida.',
+        'mandou bem! Ficou tudo registrado.',
+        'aí sim! Pode seguir o baile.',
+        'perfeito! Já deixei isso organizado.',
+        'brabo! Operação confirmada por aqui.',
+        'é isso! Tudo nos conformes.',
+        'boa! Mais uma missão cumprida.'
+    ),
+    'erro': (
+        'deu ruim por aqui, menor. Confere o aviso abaixo.',
+        'essa bagaça não passou, parceiro. Olha o motivo.',
+        'opa, tive um problema nessa operação. Te explico abaixo.',
+        'segura essa, meu parceiro. Não consegui concluir agora.',
+        'não rolou dessa vez. Confere o que apareceu aqui.',
+        'deu uma travada nessa, menor. Veja os detalhes.',
+        'essa tentativa não fechou. O motivo tá logo abaixo.',
+        'pintou um problema. Dá uma olhada no aviso.',
+        'a operação não foi confirmada. Confere antes de tentar de novo.',
+        'opa! Não consegui finalizar essa etapa.'
+    ),
+    'aviso': (
+        'olha só esse detalhe aqui.',
+        'presta atenção nesse recado, parceiro.',
+        'fica ligado nessa informação.',
+        'tem um ponto importante aqui, menor.',
+        'confere isso antes de continuar.',
+        'um toque rápido pra tu.',
+        'sem pressa nessa parte: confere o aviso.',
+        'aqui vai a situação atual.'
+    ),
+    'neutro': (
+        'chega mais! Olha o que separei pra tu.',
+        'tá aqui o que você pediu, parceiro.',
+        'confere o resultado abaixo.',
+        'se liga nessa informação.',
+        'aí vai o resumo dessa parada.',
+        'tá na mão, meu parceiro.',
+        'olha só como ficou.',
+        'confere isso aqui.'
+    ),
+}
+
+
+def vida_rasa_nome_de_interacao(interaction):
+    """Tenta usar nome RP do apelido sem passaporte. Nunca muda o nick real."""
+    user = getattr(interaction, 'user', None)
+    apelido = getattr(user, 'display_name', None) or getattr(user, 'global_name', None) or 'Parceiro'
+    apelido = re.sub(r'^\s*\d+\s*[-|–]\s*', '', str(apelido))
+    # Segurança: impedir mentions, markdown, nomes abusivamente longos.
+    apelido = apelido.replace('@', '').replace('`', '').strip()
+    apelido = re.sub(r'\s+', ' ', apelido)[:60].strip()
+    if not apelido:
+        return 'Parceiro'
+    # Primeiro nome para tratamento natural; só a inicial maiúscula.
+    primeiro = apelido.split()[0]
+    return discord.utils.escape_markdown(primeiro[:25].capitalize())
+
+
+def vida_rasa_classe_resposta(mensagem):
+    trecho = str(mensagem or '')[:220].casefold()
+    if any(x in trecho for x in ('❌', 'deu erro', 'erro ao ', 'não foi possível', 'falha ao', 'falhou',
+                                  'indisponível', 'não encontrado', 'não confirmado')):
+        return 'erro'
+    if any(x in trecho for x in ('⚠️', '⛔', 'atenção', 'pendente', 'aguarde', 'sem permissão')):
+        return 'aviso'
+    if any(x in trecho for x in ('✅', 'confirmad', 'sucesso', 'realizad', 'registrad', 'concluíd')):
+        return 'sucesso'
+    return 'neutro'
+
+
+async def vida_rasa_fala_com_memoria(interaction, categoria):
+    """Memória por membro: não repete as últimas falas e adapta o tom a erros seguidos.
+
+    O PostgreSQL guarda somente os IDs das frases, contagem e sequência de erros;
+    não memoriza mensagens privadas, pagamentos nem texto de conversas.
+    """
+    frases = VIDA_RASA_FALAS.get(categoria, VIDA_RASA_FALAS['neutro'])
+    guild_id = getattr(interaction, 'guild_id', None)
+    user_id = getattr(getattr(interaction, 'user', None), 'id', None)
+    if not guild_id or not user_id:
+        return random.choice(frases)
+    try:
+        pool = await get_pool()
+        if not pool:
+            return random.choice(frases)
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                await conn.execute("""INSERT INTO vida_rasa_personalidade(guild_id,usuario_id)
+                    VALUES($1,$2) ON CONFLICT (guild_id,usuario_id) DO NOTHING""", guild_id, user_id)
+                row = await conn.fetchrow("""SELECT ultimas_frases, erros_recentes
+                    FROM vida_rasa_personalidade WHERE guild_id=$1 AND usuario_id=$2 FOR UPDATE""",
+                    guild_id, user_id)
+                try:
+                    recentes = json.loads(row['ultimas_frases'] or '[]')
+                    if not isinstance(recentes, list):
+                        recentes = []
+                except (ValueError, TypeError):
+                    recentes = []
+                erros = min(12, (int(row['erros_recentes'] or 0) + 1)) if categoria == 'erro' else 0
+                opcoes = [i for i in range(len(frases)) if f'{categoria}:{i}' not in recentes[-6:]]
+                escolhido = random.choice(opcoes or list(range(len(frases))))
+                recentes = (recentes + [f'{categoria}:{escolhido}'])[-8:]
+                await conn.execute("""UPDATE vida_rasa_personalidade SET
+                    interacoes=interacoes+1, erros_recentes=$3, ultimas_frases=$4,
+                    atualizado_em=NOW() WHERE guild_id=$1 AND usuario_id=$2""",
+                    guild_id, user_id, erros, json.dumps(recentes))
+                if categoria == 'erro' and erros >= 3:
+                    # Frases persistentes de suporte: não recomendar repetir PIX/transferência.
+                    retornos = (
+                        'essa já deu erro algumas vezes. Confere o registro antes de repetir; se persistir, chama o Leon.',
+                        'esse problema tá insistente, menor. Não repete pagamento; confere a situação com o Leon.',
+                        'aqui vale chamar reforço: confere o histórico e avisa o Leon se continuar dando ruim.',
+                        'a operação ainda não foi confirmada. Evita duplicar repasse e pede ajuda ao Leon.'
+                    )
+                    return retornos[escolhido % len(retornos)]
+                return frases[escolhido]
+    except Exception:
+        # A falha da memória não pode impedir vendas, registros ou ações.
+        logger.debug('PATCH 025: memória indisponível para mensagem', exc_info=True)
+        return random.choice(frases)
+
+
+async def vida_rasa_personalizar_envio(interaction, args, kwargs):
+    """Só acrescenta saudação nas interações, nunca modifica o dado original."""
+    novos_args = list(args)
+    novos_kwargs = dict(kwargs)
+    conteudo = (novos_args[0] if novos_args else novos_kwargs.get('content'))
+    if conteudo is not None and not isinstance(conteudo, str):
+        return tuple(novos_args), novos_kwargs
+    # Textos grandes, arquivos e mensagens de painel não recebem prefixos.
+    if conteudo and (len(conteudo) > 1250 or conteudo.startswith('**👑 VIDA RASA 442')):
+        return tuple(novos_args), novos_kwargs
+    if conteudo is None and not (novos_kwargs.get('ephemeral') and novos_kwargs.get('embed')):
+        return tuple(novos_args), novos_kwargs
+    categoria = vida_rasa_classe_resposta(conteudo or '')
+    nome = vida_rasa_nome_de_interacao(interaction)
+    texto = await vida_rasa_fala_com_memoria(interaction, categoria)
+    saudacao = f'**{nome}**, {texto}\n\n'
+    if conteudo is None:
+        novos_kwargs['content'] = saudacao.strip()
+    elif novos_args:
+        novos_args[0] = saudacao + conteudo
+    else:
+        novos_kwargs['content'] = saudacao + conteudo
+    return tuple(novos_args), novos_kwargs
+
+
+async def vdr_enviar_resposta(interaction, *args, **kwargs):
+    """Substitui apenas o envio de resposta; parâmetros originais passam intactos."""
+    try:
+        args, kwargs = await vida_rasa_personalizar_envio(interaction, args, kwargs)
+    except Exception:
+        logger.debug('PATCH 025: personalização ignorada', exc_info=True)
+    return await interaction.response.send_message(*args, **kwargs)
+
+
+async def vdr_enviar_followup(interaction, *args, **kwargs):
+    """Responde mesmo se a memória falhar, preservando anexos e views."""
+    try:
+        args, kwargs = await vida_rasa_personalizar_envio(interaction, args, kwargs)
+    except Exception:
+        logger.debug('PATCH 025: personalização do followup ignorada', exc_info=True)
+    return await interaction.followup.send(*args, **kwargs)
+
+
+# ════════════════════════════════════════════════════════════════════════════════
+# PATCH 025 — VIDA RASA 442 / CODE ENGINE (ORQUESTRADOR SEGURO)
+# ════════════════════════════════════════════════════════════════════════════════
+
+def vida_rasa_engine_autorizado(interaction):
+    """Gerar e aprovar código é exclusivo do 01 ou administrador."""
+    usuario = interaction.user
+    return isinstance(usuario, discord.Member) and (
+        usuario.guild_permissions.administrator or
+        any(cargo.id == CARGO_01_ID for cargo in usuario.roles)
+    )
+
+
+def vida_rasa_engine_configurado():
+    """Só habilita integração quando URL HTTPS e token são explícitos."""
+    from urllib.parse import urlparse
+    parsed = urlparse(VDR_CODE_ENGINE_URL)
+    return bool(parsed.scheme == 'https' and parsed.hostname and
+                VDR_CODE_ENGINE_TOKEN and not parsed.username and
+                not parsed.password and not parsed.fragment and
+                parsed.hostname not in ('localhost', '127.0.0.1', '0.0.0.0'))
+
+
+async def vida_rasa_engine_request(etapa, solicitacao_id, interaction):
+    """Chama worker isolado, que deve gerenciar GitHub/CI/Railway.
+
+    O bot NÃO recebe/roda código Python gerado e NÃO recebe tokens do GitHub.
+    Workers devem validar estágio, revisão e aprovação do PR no servidor.
+    """
+    if not vida_rasa_engine_configurado():
+        raise RuntimeError('Code Engine não configurado: defina URL HTTPS e token no Railway.')
+    if etapa in ('deploy', 'rollback') and not VDR_CODE_ENGINE_DEPLOY_ENABLED:
+        raise RuntimeError('Implantação desabilitada: configure VDR_CODE_ENGINE_DEPLOY_ENABLED=true após validar o worker.')
+    if etapa not in ('generate', 'review', 'test', 'approve', 'deploy', 'rollback'):
+        raise ValueError('Etapa do Code Engine desconhecida.')
+    await next_royal_preparar_administracao()
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        pedido = await conn.fetchrow(
+            'SELECT id, guild_id, titulo, especificacao FROM next_royal_solicitacoes '
+            'WHERE id=$1 AND guild_id=$2', solicitacao_id, interaction.guild.id)
+    if not pedido:
+        raise ValueError('Solicitação não encontrada neste servidor.')
+    # NÃO incluir código-fonte, credenciais ou DATABASE_URL em chamadas ao worker.
+    payload = {
+        'request_id': f"{interaction.guild.id}-{solicitacao_id}-{etapa}",
+        'guild_id': interaction.guild.id,
+        'requester_id': interaction.user.id,
+        'system_id': solicitacao_id,
+        'title': str(pedido['titulo'])[:100],
+        'specification': str(pedido['especificacao'])[:1800],
+        'action': etapa,
+        'version': VERSAO_BOT,
+        'requires_pr_approval': True,
+    }
+    headers = {'Authorization': f'Bearer {VDR_CODE_ENGINE_TOKEN}',
+               'Content-Type': 'application/json'}
+    url = f'{VDR_CODE_ENGINE_URL}/v1/jobs/{etapa}'
+    timeout = aiohttp.ClientTimeout(total=25, connect=7)
+    async with aiohttp.ClientSession(timeout=timeout, trust_env=False) as session:
+        async with session.post(url, json=payload, headers=headers,
+                                allow_redirects=False) as response:
+            if response.status != 200 and response.status != 202:
+                # Nunca reproduzir detalhes remotos que possam conter tokens.
+                raise RuntimeError(f'Worker recusou a etapa ({response.status}). Consulte logs do serviço.')
+            if int(response.headers.get('Content-Length', '0')) > 65000:
+                raise RuntimeError('Resposta do worker excedeu limite.')
+            dados = await response.json(content_type='application/json')
+            if not isinstance(dados, dict) or not dados.get('job_id'):
+                raise RuntimeError('Worker não forneceu confirmação válida da operação.')
+    estado = str(dados.get('status', 'SOLICITADO'))[:80].upper()
+    resumo = str(dados.get('summary', 'Solicitação recebida pelo serviço externo.'))[:450]
+    referencia = str(dados['job_id'])[:120]
+    link = str(dados.get('review_url', ''))[:500]
+    if link and not link.startswith('https://'):
+        link = ''
+    async with pool.acquire() as conn:
+        await conn.execute("""INSERT INTO vida_rasa_code_engine
+            (solicitacao_id, etapa, referencia_externa, link_revisao, ultimo_resumo)
+            VALUES ($1,$2,$3,$4,$5) ON CONFLICT (solicitacao_id)
+            DO UPDATE SET etapa=EXCLUDED.etapa, referencia_externa=EXCLUDED.referencia_externa,
+                link_revisao=COALESCE(NULLIF(EXCLUDED.link_revisao,''),vida_rasa_code_engine.link_revisao),
+                ultimo_resumo=EXCLUDED.ultimo_resumo, atualizado_em=NOW()""",
+            solicitacao_id, estado, referencia, link, resumo)
+    await next_royal_log_admin(interaction, f'ENGINE_{etapa.upper()}',
+                               f'Pedido #{solicitacao_id} | job {referencia} | {estado}')
+    return estado, resumo, link, referencia
+
+
+class VidaRasaEngineModal(discord.ui.Modal, title='🧠 VIDA RASA 442 • CODE ENGINE'):
+    pedido = discord.ui.TextInput(label='ID da solicitação (somente números)', max_length=15,
+                                 placeholder='Ex.: 25')
+    confirmacao = discord.ui.TextInput(label='Confirmação da operação', max_length=30,
+                                      placeholder='Digite o texto solicitado')
+
+    def __init__(self, etapa):
+        super().__init__()
+        self.etapa = etapa
+        self.confirmacao.placeholder = f'{etapa.upper()}'
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if not vida_rasa_engine_autorizado(interaction):
+            await vdr_enviar_resposta(interaction,'🔒 Apenas cargo 01 ou ADM pode operar o Code Engine.', ephemeral=True)
+            return
+        if not str(self.pedido.value).strip().isdecimal() or int(self.pedido.value) < 1:
+            await vdr_enviar_resposta(interaction,'❌ Informe o número da solicitação.', ephemeral=True)
+            return
+        if str(self.confirmacao.value).strip().upper() != self.etapa.upper():
+            await vdr_enviar_resposta(interaction,f'❌ Para confirmar, escreva {self.etapa.upper()}.', ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            estado, resumo, link, job = await vida_rasa_engine_request(
+                self.etapa, int(self.pedido.value), interaction)
+            mensagem = (f'🧠 **CODE ENGINE — {self.etapa.upper()}**\n'
+                        f'**Situação do worker:** {discord.utils.escape_markdown(estado)}\n'
+                        f'**Protocolo:** `{discord.utils.escape_markdown(job)}`\n'
+                        f'{discord.utils.escape_markdown(resumo)}')
+            if link:
+                mensagem += f'\n**Revisão:** {link}'
+            mensagem += '\nA operação foi solicitada; conclusão depende do worker/CI.'
+            await vdr_enviar_followup(interaction,mensagem[:1900], ephemeral=True)
+        except (RuntimeError, ValueError, aiohttp.ClientError, asyncio.TimeoutError) as erro:
+            await vdr_enviar_followup(interaction,f'⚠️ {str(erro)[:450]}', ephemeral=True)
+        except Exception:
+            logger.exception('PATCH 025: falha na etapa do Code Engine')
+            await vdr_enviar_followup(interaction,'❌ Falha na integração. Consulte o log sem reenviar o pedido às cegas.', ephemeral=True)
 
 
 class NextRoyalAdminView(discord.ui.View):
@@ -32484,13 +32810,13 @@ class NextRoyalAdminView(discord.ui.View):
     async def interaction_check(self, interaction: discord.Interaction):
         if next_royal_admin_autorizado(interaction):
             return True
-        await interaction.response.send_message('🔒 Exclusivo de liderança e gerência.', ephemeral=True)
+        await vdr_enviar_resposta(interaction,'🔒 Exclusivo de liderança e gerência.', ephemeral=True)
         return False
 
     @discord.ui.button(label='Configurações', emoji='⚙️', style=discord.ButtonStyle.primary,
                        custom_id='vdrnextroyal023_config', row=0)
     async def configuracoes(self, interaction: discord.Interaction, button):
-        await interaction.response.send_message(
+        await vdr_enviar_resposta(interaction,
             '⚙️ **CONFIGURAÇÕES ATUAIS**\n'
             'As configurações financeiras, metas e preços permanecem nos painéis originais.\n'
             '**Ações disponíveis aqui:** criar canais, instalar painéis existentes, diagnosticar e testar.\n'
@@ -32505,7 +32831,7 @@ class NextRoyalAdminView(discord.ui.View):
                   f"🔘 Views: {estado['vistas'] if estado['vistas'] is not None else 'Não verificado'}",
                   f"⏱️ Tarefas: {estado['tarefas_ativas']}/{estado['tarefas']} ativas"]
         linhas.extend(f"{nome}: {'🟢 acessível' if ok else '🟠 atenção'}" for nome, ok in estado['checagens'])
-        await interaction.followup.send('**🔍 DIAGNÓSTICO**\n'+'\n'.join(linhas)[:1700], ephemeral=True)
+        await vdr_enviar_followup(interaction,'**🔍 DIAGNÓSTICO**\n'+'\n'.join(linhas)[:1700], ephemeral=True)
 
     @discord.ui.button(label='Atualizar', emoji='🔄', style=discord.ButtonStyle.success,
                        custom_id='vdrnextroyal023_atualizar', row=0)
@@ -32513,10 +32839,10 @@ class NextRoyalAdminView(discord.ui.View):
         await interaction.response.defer(ephemeral=True)
         try:
             await interaction.message.edit(embed=await next_royal_embed_admin(), view=self)
-            await interaction.followup.send('✅ Indicadores atualizados.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'✅ Indicadores atualizados.', ephemeral=True)
         except Exception:
             logger.exception('PATCH 024: atualizar admin')
-            await interaction.followup.send('❌ Falha ao atualizar.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Falha ao atualizar.', ephemeral=True)
 
     @discord.ui.button(label='Criar Canal', emoji='🏗️', style=discord.ButtonStyle.primary,
                        custom_id='vdrnextroyal024_criar_canal', row=0)
@@ -32545,24 +32871,24 @@ class NextRoyalAdminView(discord.ui.View):
                     logger.exception('PATCH 024: restaurar %s', func.__name__)
                     erros.append(f'{func.__name__}: {type(erro).__name__}')
             await next_royal_log_admin(interaction, 'RESTAURAR_BOTOES', 'falhas='+str(len(erros)))
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 ('✅ Rotinas concluídas.' if not erros else '⚠️ Algumas rotinas falharam:\n'+'\n'.join(erros))[:1800],
                 ephemeral=True)
         except Exception:
             logger.exception('PATCH 024: restaurar')
-            await interaction.followup.send('❌ Consulte logs da restauração.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Consulte logs da restauração.', ephemeral=True)
 
     @discord.ui.button(label='Sincronizar Canais', emoji='🏷️', style=discord.ButtonStyle.secondary,
                        custom_id='vdrnextroyal023_canais', row=1)
     async def canais(self, interaction: discord.Interaction, button):
         if not (interaction.user.guild_permissions.administrator or
                 any(r.id == CARGO_01_ID for r in interaction.user.roles)):
-            await interaction.response.send_message('🔒 Apenas cargo 01 ou administrador.', ephemeral=True)
+            await vdr_enviar_resposta(interaction,'🔒 Apenas cargo 01 ou administrador.', ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
         r = await next_royal_sincronizar_canais(interaction.user)
         await next_royal_log_admin(interaction, 'SINCRONIZAR_CANAIS', str(r))
-        await interaction.followup.send(
+        await vdr_enviar_followup(interaction,
             f"🏷️ {r['alterados']} ajustados, {r['sem_acesso']} sem permissão, {r['ignorados']} ignorados.",
             ephemeral=True)
 
@@ -32572,7 +32898,7 @@ class NextRoyalAdminView(discord.ui.View):
         await interaction.response.defer(ephemeral=True)
         estado = await next_royal_estado_sistemas()
         linhas = [f"{nome}: {'🟢 acessível' if ok else '🟠 atenção'}" for nome, ok in estado['checagens']]
-        await interaction.followup.send('**📁 SISTEMAS**\n'+'\n'.join(linhas), ephemeral=True)
+        await vdr_enviar_followup(interaction,'**📁 SISTEMAS**\n'+'\n'.join(linhas), ephemeral=True)
 
     @discord.ui.button(label='Testes', emoji='🧪', style=discord.ButtonStyle.secondary,
                        custom_id='vdrnextroyal024_testes', row=1)
@@ -32590,7 +32916,7 @@ class NextRoyalAdminView(discord.ui.View):
                   f"🖼️ Anexar arquivos: {'✅' if perms and perms.attach_files else '❌'}",
                   f"🛠️ Gerenciar canais: {'✅' if guild and guild.me and guild.me.guild_permissions.manage_channels else '❌'}",
                   'Nenhuma compra, transferência, dívida ou estoque foi movimentado.']
-        await interaction.followup.send('\n'.join(linhas), ephemeral=True)
+        await vdr_enviar_followup(interaction,'\n'.join(linhas), ephemeral=True)
 
     @discord.ui.button(label='Instalar Painel', emoji='📦', style=discord.ButtonStyle.success,
                        custom_id='vdrnextroyal024_instalar', row=1)
@@ -32606,7 +32932,7 @@ class NextRoyalAdminView(discord.ui.View):
             linhas.append(f"{'✅' if existe else '⚪'} `!{nome.lower()}` — {desc}")
         linhas.append('Para comandos com parâmetros, use a sintaxe do comando no canal autorizado.')
         linhas.append('A central não executa comandos financeiros ou destrutivos sem os fluxos existentes.')
-        await interaction.response.send_message('\n'.join(linhas), ephemeral=True)
+        await vdr_enviar_resposta(interaction,'\n'.join(linhas), ephemeral=True)
 
     @discord.ui.button(label='Histórico', emoji='📜', style=discord.ButtonStyle.secondary,
                        custom_id='vdrnextroyal024_historico', row=2)
@@ -32620,20 +32946,73 @@ class NextRoyalAdminView(discord.ui.View):
                     WHERE guild_id=$1 ORDER BY id DESC LIMIT 12""", interaction.guild.id)
             linhas = [f"• **{r['acao']}** — {r['detalhe'][:90]} "
                       f"(<t:{int(r['criado_em'].timestamp())}:R>)" for r in rows]
-            await interaction.followup.send('📜 **ÚLTIMAS AÇÕES**\n'+
+            await vdr_enviar_followup(interaction,'📜 **ÚLTIMAS AÇÕES**\n'+
                                             ('\n'.join(linhas) if linhas else 'Nenhuma atividade registrada.'), ephemeral=True)
         except Exception:
             logger.exception('PATCH 024: histórico')
-            await interaction.followup.send('❌ Não foi possível consultar histórico.', ephemeral=True)
+            await vdr_enviar_followup(interaction,'❌ Não foi possível consultar histórico.', ephemeral=True)
 
     @discord.ui.button(label='Atualizar Painéis', emoji='🖥️', style=discord.ButtonStyle.secondary,
                        custom_id='vdrnextroyal024_paineis', row=2)
     async def paineis(self, interaction: discord.Interaction, button):
-        await interaction.response.send_message(
+        await vdr_enviar_resposta(interaction,
             '🖥️ **ATUALIZAR PAINÉIS**\n'
             'Use **Instalar Painel** e informe o nome do módulo para atualizar seu painel, '
             'sem republicar todos os sistemas em massa.\n'
             'Isso evita duplicação de mensagens e chamadas desnecessárias à API.', ephemeral=True)
+
+
+    # PATCH 025 — Code Engine: todas as ações permanecem visíveis, sem menus.
+    @discord.ui.button(label='Gerar Código', emoji='🧠', style=discord.ButtonStyle.primary,
+                       custom_id='vidarasa025_engine_generate', row=3)
+    async def engine_gerar(self, interaction: discord.Interaction, button):
+        await interaction.response.send_modal(VidaRasaEngineModal('generate'))
+
+    @discord.ui.button(label='Revisar Código', emoji='🔎', style=discord.ButtonStyle.secondary,
+                       custom_id='vidarasa025_engine_review', row=3)
+    async def engine_revisar(self, interaction: discord.Interaction, button):
+        await interaction.response.send_modal(VidaRasaEngineModal('review'))
+
+    @discord.ui.button(label='Testar Código', emoji='🧪', style=discord.ButtonStyle.secondary,
+                       custom_id='vidarasa025_engine_test', row=3)
+    async def engine_testar(self, interaction: discord.Interaction, button):
+        await interaction.response.send_modal(VidaRasaEngineModal('test'))
+
+    @discord.ui.button(label='Aprovar Código', emoji='✅', style=discord.ButtonStyle.success,
+                       custom_id='vidarasa025_engine_approve', row=3)
+    async def engine_aprovar(self, interaction: discord.Interaction, button):
+        await interaction.response.send_modal(VidaRasaEngineModal('approve'))
+
+    @discord.ui.button(label='Implantar Código', emoji='🚀', style=discord.ButtonStyle.danger,
+                       custom_id='vidarasa025_engine_deploy', row=3)
+    async def engine_implantar(self, interaction: discord.Interaction, button):
+        await interaction.response.send_modal(VidaRasaEngineModal('deploy'))
+
+    @discord.ui.button(label='Reverter Versão', emoji='↩️', style=discord.ButtonStyle.danger,
+                       custom_id='vidarasa025_engine_rollback', row=4)
+    async def engine_reverter(self, interaction: discord.Interaction, button):
+        await interaction.response.send_modal(VidaRasaEngineModal('rollback'))
+
+    @discord.ui.button(label='Memória do Bot', emoji='💬', style=discord.ButtonStyle.secondary,
+                       custom_id='vidarasa025_personalidade', row=4)
+    async def memoria_personalidade(self, interaction: discord.Interaction, button):
+        await interaction.response.defer(ephemeral=True)
+        try:
+            pool = await get_pool()
+            async with pool.acquire() as conn:
+                memoria = await conn.fetchrow("""SELECT COUNT(*) AS membros,
+                    COALESCE(SUM(interacoes),0) AS interacoes
+                    FROM vida_rasa_personalidade WHERE guild_id=$1""", interaction.guild.id)
+            texto = (f'💬 **VIDA RASA 442 • MEMÓRIA DA PERSONALIDADE**\n'
+                     f'Membros com memória: **{memoria["membros"]}**\n'
+                     f'Interações personalizadas: **{memoria["interacoes"]}**\n'
+                     'O tom varia por membro, evita repetir frases recentes e fica mais objetivo '
+                     'quando há erros sucessivos. Nenhuma transação financeira é alterada.\n'
+                     f'Code Engine: **{"Configurado" if vida_rasa_engine_configurado() else "Aguardando configuração"}**.')
+            await vdr_enviar_followup(interaction,texto, ephemeral=True)
+        except Exception:
+            logger.exception('PATCH 025: memória')
+            await vdr_enviar_followup(interaction,'⚠️ Não foi possível consultar a memória.', ephemeral=True)
 
 
 async def next_royal_enviar_painel_admin():
@@ -33106,7 +33485,7 @@ class AdvertenciaModal(discord.ui.Modal, title="⚠️ Aplicar Advertência"):
         
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
 
         try:
@@ -33174,7 +33553,7 @@ class AdvertenciaModal(discord.ui.Modal, title="⚠️ Aplicar Advertência"):
                 embed.set_footer(text=f"ID da ADM: {interaction.user.id} • Data: {agora().strftime('%d/%m/%Y %H:%M')}")
                 await canal_hist.send(embed=embed)
 
-            await interaction.followup.send(
+            await vdr_enviar_followup(interaction,
                 f"✅ **Advertência aplicada com sucesso a {self.membro.mention}!**\n"
                 f"📊 Total de ADVs ativas: **{novo_total}/3**", 
                 ephemeral=True
@@ -33182,7 +33561,7 @@ class AdvertenciaModal(discord.ui.Modal, title="⚠️ Aplicar Advertência"):
 
         except Exception as e:
             logger.error(f"❌ Erro ao aplicar advertência: {e}")
-            await interaction.followup.send(f"❌ Erro ao aplicar advertência: {str(e)[:100]}", ephemeral=True)
+            await vdr_enviar_followup(interaction,f"❌ Erro ao aplicar advertência: {str(e)[:100]}", ephemeral=True)
 
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -33225,14 +33604,14 @@ class AdvertenciaSelectView(discord.ui.View):
     # ────────────────────────────────────────────────────────────────────────────────
     async def select_callback(self, interaction: discord.Interaction):
         if self.select.values[0] == "none":
-            await interaction.response.send_message("❌ Nenhum membro selecionado.", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Nenhum membro selecionado.", ephemeral=True)
             return
 
         membro_id = int(self.select.values[0])
         membro = interaction.guild.get_member(membro_id)
         
         if not membro:
-            await interaction.response.send_message("❌ Membro não encontrado no servidor.", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Membro não encontrado no servidor.", ephemeral=True)
             return
 
         await interaction.response.send_modal(AdvertenciaModal(membro))
@@ -33263,7 +33642,7 @@ class PainelAdvertenciasView(discord.ui.View):
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
         
         if not is_admin and not is_gerente:
-            await interaction.response.send_message("❌ Apenas **ADM** ou **GERENTES** podem aplicar advertências!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas **ADM** ou **GERENTES** podem aplicar advertências!", ephemeral=True)
             return
 
         await interaction.response.defer(ephemeral=True)
@@ -33311,7 +33690,7 @@ class PainelAdvertenciasView(discord.ui.View):
             options.append(discord.SelectOption(label=f"🏠 Moradores/Agregados ({len(grupos['moradores_agregados'])})", value="moradores_agregados", emoji="🏠"))
 
         if not options:
-            await interaction.followup.send("❌ Nenhum membro com cargo válido encontrado.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Nenhum membro com cargo válido encontrado.", ephemeral=True)
             return
 
         view_grupo = discord.ui.View(timeout=180)
@@ -33343,7 +33722,7 @@ class PainelAdvertenciasView(discord.ui.View):
         select_grupo.callback = callback_grupo
         view_grupo.add_item(select_grupo)
 
-        await interaction.followup.send("Selecione a categoria para filtrar os membros:", view=view_grupo, ephemeral=True)
+        await vdr_enviar_followup(interaction,"Selecione a categoria para filtrar os membros:", view=view_grupo, ephemeral=True)
 
     # ─── BOTÃO DE REMOVER ADV ───
     # ────────────────────────────────────────────────────────────────────────────────
@@ -33355,14 +33734,14 @@ class PainelAdvertenciasView(discord.ui.View):
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
         
         if not is_admin and not is_gerente:
-            await interaction.response.send_message("❌ Apenas **ADM** ou **GERENTES** podem remover advertências!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas **ADM** ou **GERENTES** podem remover advertências!", ephemeral=True)
             return
 
         await interaction.response.defer(ephemeral=True)
 
         pool = await get_pool()
         if not pool:
-            await interaction.followup.send("❌ Banco de dados indisponível!", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Banco de dados indisponível!", ephemeral=True)
             return
 
         async with pool.acquire() as conn:
@@ -33375,13 +33754,13 @@ class PainelAdvertenciasView(discord.ui.View):
                 membros_com_adv.append(member)
 
         if not membros_com_adv:
-            await interaction.followup.send("✅ Nenhum membro possui advertências ativas no momento.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"✅ Nenhum membro possui advertências ativas no momento.", ephemeral=True)
             return
 
         membros_com_adv.sort(key=lambda m: m.display_name.lower())
 
         view = RemoverAdvertenciaView(membros_com_adv)
-        await interaction.followup.send("Selecione o membro que deseja remover a advertência:", view=view, ephemeral=True)
+        await vdr_enviar_followup(interaction,"Selecione o membro que deseja remover a advertência:", view=view, ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: atualizar_painel
@@ -33392,12 +33771,12 @@ class PainelAdvertenciasView(discord.ui.View):
         is_gerente = any(r.id in [CARGO_GERENTE_ID, CARGO_GERENTE_GERAL_ID, CARGO_GERENTE_MECANICA_ID] for r in interaction.user.roles)
         
         if not is_admin and not is_gerente:
-            await interaction.response.send_message("❌ Apenas **ADM** ou **GERENTES** podem atualizar o painel!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas **ADM** ou **GERENTES** podem atualizar o painel!", ephemeral=True)
             return
             
         await interaction.response.defer(ephemeral=True)
         await enviar_painel_advertencias()
-        await interaction.followup.send("✅ Painel atualizado!", ephemeral=True)
+        await vdr_enviar_followup(interaction,"✅ Painel atualizado!", ephemeral=True)
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: enviar_painel_advertencias
 # ────────────────────────────────────────────────────────────────────────────────
@@ -33497,7 +33876,7 @@ class RemoverAdvertenciaView(discord.ui.View):
             )
 
         if not advs:
-            await interaction.response.send_message("❌ Este membro não possui advertências ativas.", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Este membro não possui advertências ativas.", ephemeral=True)
             return
 
         membro = interaction.guild.get_member(int(user_id))
@@ -33518,7 +33897,7 @@ class RemoverAdvertenciaView(discord.ui.View):
             )
 
         view = ConfirmarRemocaoView(user_id, advs)
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        await vdr_enviar_resposta(interaction,embed=embed, view=view, ephemeral=True)
         try:
             await interaction.message.delete()
         except:
@@ -33598,7 +33977,7 @@ class ConfirmarRemocaoView(discord.ui.View):
             embed.set_footer(text=f"ID: {adv_id}")
             await canal_hist.send(embed=embed)
 
-        await interaction.response.send_message("✅ Advertência removida com sucesso!", ephemeral=True)
+        await vdr_enviar_resposta(interaction,"✅ Advertência removida com sucesso!", ephemeral=True)
         try:
             await interaction.message.delete()
         except:
@@ -35970,18 +36349,18 @@ class AcaoSuspeitoView(discord.ui.View):
     @discord.ui.button(label="🔨 Banir", style=discord.ButtonStyle.danger, emoji="🔨", row=0)
     async def banir(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not interaction.user.guild_permissions.administrator:
-            await interaction.response.send_message("❌ Apenas administradores podem banir!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas administradores podem banir!", ephemeral=True)
             return
         member = interaction.guild.get_member(int(self.user_id))
         if not member:
-            await interaction.response.send_message("❌ Usuário não encontrado!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Usuário não encontrado!", ephemeral=True)
             return
         try:
             await member.ban(reason="Usuário na lista de suspeitos")
-            await interaction.response.send_message(f"✅ {member.mention} foi banido!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,f"✅ {member.mention} foi banido!", ephemeral=True)
             await remover_suspeito_db(self.user_id)
         except Exception as e:
-            await interaction.response.send_message(f"❌ Erro ao banir: {e}", ephemeral=True)
+            await vdr_enviar_resposta(interaction,f"❌ Erro ao banir: {e}", ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: expulsar
@@ -35989,18 +36368,18 @@ class AcaoSuspeitoView(discord.ui.View):
     @discord.ui.button(label="🚫 Expulsar", style=discord.ButtonStyle.danger, emoji="🚫", row=0)
     async def expulsar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not interaction.user.guild_permissions.administrator:
-            await interaction.response.send_message("❌ Apenas administradores podem expulsar!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas administradores podem expulsar!", ephemeral=True)
             return
         member = interaction.guild.get_member(int(self.user_id))
         if not member:
-            await interaction.response.send_message("❌ Usuário não encontrado!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Usuário não encontrado!", ephemeral=True)
             return
         try:
             await member.kick(reason="Usuário na lista de suspeitos")
-            await interaction.response.send_message(f"✅ {member.mention} foi expulso!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,f"✅ {member.mention} foi expulso!", ephemeral=True)
             await remover_suspeito_db(self.user_id)
         except Exception as e:
-            await interaction.response.send_message(f"❌ Erro ao expulsar: {e}", ephemeral=True)
+            await vdr_enviar_resposta(interaction,f"❌ Erro ao expulsar: {e}", ephemeral=True)
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: ignorar
@@ -36008,9 +36387,9 @@ class AcaoSuspeitoView(discord.ui.View):
     @discord.ui.button(label="⏭️ Ignorar", style=discord.ButtonStyle.secondary, emoji="⏭️", row=0)
     async def ignorar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not interaction.user.guild_permissions.administrator:
-            await interaction.response.send_message("❌ Apenas administradores podem ignorar!", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Apenas administradores podem ignorar!", ephemeral=True)
             return
-        await interaction.response.send_message(f"✅ Usuário ignorado.", ephemeral=True)
+        await vdr_enviar_resposta(interaction,f"✅ Usuário ignorado.", ephemeral=True)
 
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: verificar_seguranca_entrada
@@ -37259,6 +37638,28 @@ async def on_ready():
             f"❌ Erro ao restaurar painéis últimos: {e}"
         )
 
+    # PATCH 025: apelido visível do bot no servidor = Vida Rasa 442.
+    # Não altera nome da aplicação no Portal de Desenvolvedores.
+    # Aplica somente uma vez, sem sobrepor futuras personalizações da gerência.
+    try:
+        guild_nome = bot.get_guild(GUILD_ID)
+        if guild_nome and guild_nome.me and guild_nome.me.nick != 'Vida Rasa 442':
+            pool_nome = await get_pool()
+            if pool_nome:
+                async with pool_nome.acquire() as conn_nome:
+                    await conn_nome.execute("""CREATE TABLE IF NOT EXISTS vida_rasa_configuracao_aplicada (
+                        chave TEXT PRIMARY KEY, criado_em TIMESTAMPTZ DEFAULT NOW())""")
+                    permitido = await conn_nome.fetchval(
+                        "INSERT INTO vida_rasa_configuracao_aplicada(chave) VALUES('apelido_vida_rasa_442') "
+                        "ON CONFLICT(chave) DO NOTHING RETURNING chave")
+                if permitido:
+                    try:
+                        await guild_nome.me.edit(nick='Vida Rasa 442', reason='Identidade oficial Vida Rasa 442')
+                    except (discord.Forbidden, discord.HTTPException):
+                        logger.warning('PATCH 025: falta permissão para apelido do bot; ajuste no Discord se necessário')
+    except Exception:
+        logger.exception('PATCH 025: não foi possível validar apelido do bot')
+
     # PATCH 023: painel administrativo real e padronização única de canais.
     # Falhas não impedem nenhum sistema existente de iniciar.
     await next_royal_inicializacao()
@@ -37627,7 +38028,7 @@ def cooldown(segundos: float = 3.0):
                     if isinstance(ctx_or_interaction, commands.Context):
                         await ctx_or_interaction.send(f"⏳ Aguarde **{restante:.1f}s** para usar este comando novamente.", delete_after=5)
                     else:
-                        await ctx_or_interaction.response.send_message(f"⏳ Aguarde **{restante:.1f}s**.", ephemeral=True)
+                        await ctx_or_vdr_enviar_resposta(interaction,f"⏳ Aguarde **{restante:.1f}s**.", ephemeral=True)
                 except:
                     pass
                 return
@@ -37949,7 +38350,7 @@ async def on_app_command_error(interaction: discord.Interaction, error: discord.
     logger.error(f"❌ Erro em comando slash: {error}")
     try:
         if not interaction.response.is_done():
-            await interaction.response.send_message("❌ Ocorreu um erro interno. A gerência foi notificada.", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Ocorreu um erro interno. A gerência foi notificada.", ephemeral=True)
     except:
         pass
 
@@ -37968,9 +38369,9 @@ async def _safe_view_error_handler(interaction: discord.Interaction, error: Exce
     logger.error(f"❌ Erro em interação ({interaction.data.get('custom_id', '?')}): {error}")
     try:
         if not interaction.response.is_done():
-            await interaction.response.send_message("❌ Ocorreu um erro interno. A gerência foi notificada.", ephemeral=True)
+            await vdr_enviar_resposta(interaction,"❌ Ocorreu um erro interno. A gerência foi notificada.", ephemeral=True)
         else:
-            await interaction.followup.send("❌ Ocorreu um erro interno. A gerência foi notificada.", ephemeral=True)
+            await vdr_enviar_followup(interaction,"❌ Ocorreu um erro interno. A gerência foi notificada.", ephemeral=True)
     except:
         pass
 
@@ -37998,7 +38399,7 @@ for name, obj in list(globals().items()):
 # ════════════════════════════════════════════════════════════════════════════════
 
 if __name__ == "__main__":
-    logger.info("🚀 Iniciando bot V8.24.0 NEXT ROYAL...")
+    logger.info("🚀 Iniciando VIDA RASA 442 (%s)...", VERSAO_BOT)
     try:
         import signal
         for sig in (signal.SIGINT, signal.SIGTERM):
