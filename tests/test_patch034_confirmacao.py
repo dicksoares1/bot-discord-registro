@@ -2,6 +2,7 @@
 import ast
 import pathlib
 import unittest
+import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -11,7 +12,7 @@ class Patch034Tests(unittest.TestCase):
             "bot.py", "vdr442_ia_canais.py", "vdr442_ia_admin.py",
             "vdr442_assistente.py", "vdr442_ia_acoes.py",
             "vdr442_ia_contexto.py", "vdr442_ia_cerebro.py",
-            "vdr442_ia_identidades.py",
+            "vdr442_ia_identidades.py", "vdr442_ia_resenha.py",
         ):
             compile((ROOT / name).read_text(encoding="utf-8"), name, "exec")
 
@@ -57,6 +58,35 @@ class Patch034Tests(unittest.TestCase):
         self.assertIn("await _registrar_admin_442(", src)
         self.assertIn("guild.get_channel(self.canal_id)", src)
         self.assertIn("await self.bot.fetch_channel(self.canal_id)", src)
+
+    def test_resenha_e_condicoes(self):
+        import hashlib
+        import re
+        arvore = ast.parse(
+            (ROOT / "vdr442_ia_resenha.py").read_text(encoding="utf-8")
+        )
+        nodes = [
+            n for n in arvore.body
+            if (isinstance(n, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id in (
+                    "PROVOCACAO_442", "CONTEXTO_NAO_PROVOCACAO_442",
+                    "TERCEIROS_442"
+                ) for t in n.targets
+            )) or (isinstance(n, ast.FunctionDef)
+                   and n.name == "resposta_resenha_442")
+        ]
+        env = {"re": re, "hashlib": hashlib}
+        exec(compile(ast.Module(body=nodes, type_ignores=[]),
+                     "resenha", "exec"), env)
+        responder = env["resposta_resenha_442"]
+        self.assertIsNotNone(responder("vai tomar no cu bot"))
+        self.assertIsNotNone(responder("442, bot inutil"))
+        self.assertIsNone(responder("como resolver um erro de bot?"))
+        self.assertIsNone(responder("alguém disse vai tomar no cu"))
+        self.assertIsNone(responder("marca <@467673818375389194> bot burro"))
+        self.assertIsNone(responder("442 qual a meta hoje?"))
+        assistant = (ROOT / "vdr442_assistente.py").read_text(encoding="utf-8")
+        self.assertIn("await responder_provocacao_442(mensagem, pergunta)", assistant)
 
     def test_funcionalidades_anteriormente_existentes(self):
         src = (ROOT / "vdr442_ia_canais.py").read_text(encoding="utf-8")
