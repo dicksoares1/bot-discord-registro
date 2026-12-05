@@ -32,7 +32,7 @@ class TestePatch027(unittest.TestCase):
         texto = (ROOT / "vdr442_ia_acoes.py").read_text(encoding="utf-8")
         arvore = ast.parse(texto)
         nomes = {"PADRAO_DIAGNOSTICO_442", "PADRAO_CONTEXTO_OPERACAO_442",
-                 "PADRAO_MEMORIZAR_442", "PADRAO_SEGREDO_442"}
+                 "PADRAO_MEMORIZAR_442", "PADRAO_SEGREDO_442", "PADRAO_STATUS_META_442"}
         atribuicoes = [
             no for no in arvore.body
             if isinstance(no, ast.Assign)
@@ -41,13 +41,14 @@ class TestePatch027(unittest.TestCase):
         funcoes = [
             no for no in arvore.body
             if isinstance(no, ast.FunctionDef)
-            and no.name in ("intencao_diagnostico_442", "nota_memoria_442")
+            and no.name in ("intencao_diagnostico_442", "nota_memoria_442", "intencao_status_meta_442")
         ]
         espaco = {"re": re}
         exec(compile(ast.Module(body=atribuicoes + funcoes, type_ignores=[]),
                      "vdr442_ia_acoes.py", "exec"), espaco)
         diagnostico = espaco["intencao_diagnostico_442"]
         memorizar = espaco["nota_memoria_442"]
+        metas = espaco["intencao_status_meta_442"]
 
         self.assertTrue(diagnostico("consegue me enviar o log do pq nao conseguiu"))
         self.assertTrue(diagnostico("por que a limpeza não conseguiu terminar?"))
@@ -56,6 +57,9 @@ class TestePatch027(unittest.TestCase):
                          "prefiro respostas curtas")
         self.assertEqual(memorizar("lembre que minha senha é 123"), "")
         self.assertIsNone(memorizar("qual é meu saldo?"))
+        self.assertTrue(metas("442 quanto já depositei?"))
+        self.assertTrue(metas("qual minha meta?"))
+        self.assertFalse(metas("como faço registro?"))
 
     def test_paineis_individuais_nao_referenciados_pelo_patch(self):
         texto = (ROOT / "vdr442_assistente.py").read_text(encoding="utf-8")
