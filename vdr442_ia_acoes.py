@@ -154,6 +154,9 @@ async def registrar_diagnostico_442(pool, mensagem, operacao, status, motivo):
     """Persiste apenas descrição operacional pública: jamais traceback ou credenciais."""
     if not pool or not getattr(mensagem, "guild", None):
         return False
+    autor = getattr(mensagem, "author", None) or getattr(mensagem, "user", None)
+    if autor is None or not getattr(mensagem, "channel", None):
+        return False
     try:
         await _tabela_diagnosticos_442(pool)
         async with pool.acquire() as conn:
@@ -161,7 +164,7 @@ async def registrar_diagnostico_442(pool, mensagem, operacao, status, motivo):
                 INSERT INTO vdr442_ia_diagnosticos
                     (guild_id,canal_id,user_id,operacao,status,motivo)
                 VALUES ($1,$2,$3,$4,$5,$6)
-            """, mensagem.guild.id, mensagem.channel.id, mensagem.author.id,
+            """, mensagem.guild.id, mensagem.channel.id, autor.id,
                  str(operacao)[:40], str(status)[:24], str(motivo)[:500])
         return True
     except Exception:
@@ -391,6 +394,11 @@ class ConfirmarLimpeza442(discord.ui.View):
                 interaction.channel, self.pool, self.dono_meta_id,
                 interaction.user, self.cargo_01_id
             )
+            await registrar_diagnostico_442(
+                self.pool, interaction, "limpeza",
+                "concluída" if not falhas else "parcial",
+                f"Mensagens apagadas: {total}; protegidas: {protegidas}; falhas: {falhas}."
+            )
             await interaction.followup.send(
                 "👑 Feito! Apaguei **" + str(total) +
                 "** mensagens. Preservei **" + str(protegidas) +
@@ -400,8 +408,18 @@ class ConfirmarLimpeza442(discord.ui.View):
             )
         except Exception as erro:
             logger.exception("442: falha ao limpar canal %s", self.canal_id)
-            await interaction.followup.send("⚠️ Não limpei a sala: " + str(erro)[:250],
-                                            ephemeral=True)
+            motivo = (
+                "Permissões insuficientes para a limpeza."
+                if isinstance(erro, PermissionError)
+                else "A operação falhou; os detalhes técnicos foram registrados no Railway."
+            )
+            await registrar_diagnostico_442(
+                self.pool, interaction, "limpeza", "falha", motivo
+            )
+            await interaction.followup.send(
+                "⚠️ Não consegui concluir a limpeza. " + motivo,
+                ephemeral=True
+            )
         finally:
             self.stop()
 
