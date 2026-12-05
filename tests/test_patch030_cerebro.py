@@ -78,6 +78,33 @@ class TestesCerebro030(unittest.TestCase):
         self.assertIs(asyncio.run(funcao(None, msg, "compara mês passado")), alvo)
         self.assertIsNone(asyncio.run(funcao(None, msg, "boa tarde")),)
 
+    def test_pronome_quem_e_ele_resolve_contexto(self):
+        padroes = carregar_padroes()
+        env = {
+            "re": re,
+            "discord": types.SimpleNamespace(
+                HTTPException=Exception, NotFound=Exception, Forbidden=Exception
+            ),
+            "PADRAO_CONTINUACAO_442": padroes["PADRAO_CONTINUACAO_442"],
+            "PADRAO_ATIVIDADE_442": padroes["PADRAO_ATIVIDADE_442"],
+            "PADRAO_COMPARAR_442": padroes["PADRAO_COMPARAR_442"],
+            "_alvo_consulta_442": lambda texto: (
+                ("nome", "ele") if "quem é ele" in texto.lower() else None
+            ),
+            "_buscar_membro_cache_442": lambda *args: [],
+        }
+        membro = types.SimpleNamespace(id=777)
+        msg = types.SimpleNamespace(
+            guild=types.SimpleNamespace(get_member=lambda uid: membro)
+        )
+        async def recuperar(*args):
+            return 777
+        env["recuperar_assunto_cerebro_442"] = recuperar
+        func = carregar_funcao("alvo_contextual_cerebro_442", env)
+        self.assertIs(
+            asyncio.run(func(None, msg, "quem é ele?")), membro
+        )
+
     def test_comparacao_contagens_fake(self):
         env = {
             "re": re, "datetime": datetime, "timedelta": timedelta,
