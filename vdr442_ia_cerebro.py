@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 import discord
 
 from vdr442_ia_admin import eh_proprietario_442
-from vdr442_ia_acoes import PADRAO_SEGREDO_442, guardar_nota_442
+from vdr442_ia_acoes import PADRAO_SEGREDO_442, guardar_nota_442, _tabela_perfil_442
 from vdr442_ia_contexto import (
     _alvo_consulta_442, _buscar_membro_cache_442, _normalizar_442,
     consultar_perfil_membro_442,
@@ -113,6 +113,7 @@ async def aprender_preferencia_cerebro_442(pool, msg, texto):
         return False
     try:
         # Evita salvar a mesma frase várias vezes em memória.
+        await _tabela_perfil_442(pool)
         async with pool.acquire() as conn:
             existente = await conn.fetchval("""
                 SELECT notas FROM vdr442_ia_perfil
