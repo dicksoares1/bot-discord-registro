@@ -4,6 +4,8 @@ on:
     paths:
       - "bot.py"
       - "vdr442_assistente.py"
+      - "vdr442_ia_acoes.py"
+      - "tests/test_442_acoes.py"
       - "tests/test_assistente_442.py"
       - ".github/workflows/assistente-442-ci.yml"
   workflow_dispatch:
@@ -19,6 +21,6 @@ jobs:
         with:
           python-version: "3.12"
       - name: Validar sintaxe sem iniciar bot
-        run: python -m py_compile bot.py vdr442_assistente.py
+        run: python -m py_compile bot.py vdr442_assistente.py vdr442_ia_acoes.py
       - name: Testes estruturais e de ativação
-        run: python -m unittest discover -s tests -p "test_assistente_442.py" -v
+        run: python -m unittest discover -s tests -p "test*442*.py" -v

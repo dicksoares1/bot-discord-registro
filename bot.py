@@ -37795,7 +37795,7 @@ async def on_message(message: discord.Message):
     # Nenhuma falha da IA pode impedir lavagem, OCR, comprovantes ou comandos.
     try:
         await responder_assistente_442(
-            message, bot, get_db(), metas_cache, GUILD_ID, http_session, GROQ_API_KEY
+            message, bot, get_db(), metas_cache, GUILD_ID, http_session, GROQ_API_KEY, CARGO_01_ID
         )
     except Exception:
         logger.exception('442: erro isolado no atendimento por IA')
