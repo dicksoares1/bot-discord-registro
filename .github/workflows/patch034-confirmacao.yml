@@ -1,0 +1,19 @@
+name: PATCH 034 - Confirmacao de exclusao sem 404
+on:
+  pull_request:
+    paths:
+      - 'vdr442_ia_canais.py'
+      - 'tests/test_patch034_confirmacao.py'
+      - '.github/workflows/patch034-confirmacao.yml'
+  workflow_dispatch:
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validar sintaxe, auditoria e fluxo de notificacao
+        run: python -m unittest discover -s tests -p 'test_patch034_confirmacao.py' -v
