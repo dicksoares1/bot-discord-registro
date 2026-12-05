@@ -1,0 +1,24 @@
+name: Vida Rasa 442 - Assistente 442 CI
+on:
+  pull_request:
+    paths:
+      - "bot.py"
+      - "vdr442_assistente.py"
+      - "tests/test_assistente_442.py"
+      - ".github/workflows/assistente-442-ci.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validar sintaxe sem iniciar bot
+        run: python -m py_compile bot.py vdr442_assistente.py
+      - name: Testes estruturais e de ativação
+        run: python -m unittest discover -s tests -p "test_assistente_442.py" -v
