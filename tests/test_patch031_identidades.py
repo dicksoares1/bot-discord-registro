@@ -14,7 +14,7 @@ def carregar_puros():
     codigo = (ROOT / "vdr442_ia_identidades.py").read_text(encoding="utf-8")
     tree = ast.parse(codigo)
     variaveis = {
-        "CHAMAR_MEMBRO_442", "DISCORD_ID_442", "PREFIXO_PASSAPORTE_442"
+        "CHAMAR_MEMBRO_442", "FINALIDADE_MENCAO_442", "DISCORD_ID_442", "PREFIXO_PASSAPORTE_442"
     }
     funcoes = {"normalizar_identidade_442", "nomes_identidade_442", "pedido_mencao_442"}
     nodes = [
