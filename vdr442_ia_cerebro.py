@@ -377,19 +377,22 @@ async def investigar_cerebro_442(msg, pool, pergunta):
             "que foram conectadas ao bot. Não faço mágica com logs que não existem."
         ), ""
 
-    if PADRAO_TENDENCIA_442.search(texto) and not _alvo_consulta_442(texto):
+    # Antes de investigar resultados globais, conferir se a pessoa ainda
+    # está falando sobre o membro da conversa. Evita confundir comparativos.
+    membro = await alvo_contextual_cerebro_442(pool, msg, texto)
+
+    if membro is None and PADRAO_TENDENCIA_442.search(texto):
         resumo = await analisar_tendencia_442(pool, msg, texto)
         if not eh_proprietario_442(msg.author.id):
             return True, resumo, ""
         return False, "", resumo
 
-    if PADRAO_PAINEL_GERAL_442.search(texto):
+    if membro is None and PADRAO_PAINEL_GERAL_442.search(texto):
         resumo = await resumo_operacional_proprietario_442(pool, msg, texto)
         if not eh_proprietario_442(msg.author.id):
             return True, resumo, ""
         return False, "", resumo
 
-    membro = await alvo_contextual_cerebro_442(pool, msg, texto)
     if membro is None:
         return False, "", ""
 
