@@ -332,9 +332,9 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
     # Memória de longo prazo: apenas preferências/fatos explicitamente fornecidos,
     # sem guardar segredos, dados sensíveis ou instruções de administração.
     if re.search(
-        r"(?i)^\\s*(?:esqueça|esqueca|apague|limpe)\\s+"
-        r"(?:toda\\s+)?(?:a\\s+)?(?:minha\\s+)?"
-        r"(?:mem[oó]ria|tudo\\s+que\\s+(?:voc[eê]\\s+)?lembra\\s+de\\s+mim)\\b",
+        r"(?i)^\s*(?:esqueça|esqueca|apague|limpe)\s+"
+        r"(?:toda\s+)?(?:a\s+)?(?:minha\s+)?"
+        r"(?:mem[oó]ria|tudo\s+que\s+(?:voc[eê]\s+)?lembra\s+de\s+mim)\b",
         pergunta
     ):
         try:
