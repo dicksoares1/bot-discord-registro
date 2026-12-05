@@ -12,39 +12,39 @@ import discord
 
 # Sessão por usuário E canal: não captura conversa de outra pessoa.
 # Persistência não é necessária: após reinício, exige nova invocação.
-SESSAO_SEGUNDOS_442 = 8 * 60
+SESSAO_SEGUNDOS_442 = 2 * 60
 _sessoes_442 = {}
 _consultas_em_andamento_442 = defaultdict(asyncio.Lock)
 
 PADRAO_ENCERRAR_442 = re.compile(
-    r"(?i)^\\s*(?:valeu(?:\\s+442)?|flw(?:\\s+442)?|"
-    r"obrigad[oa](?:\\s+442)?|falou(?:\\s+442)?|"
-    r"tamo\\s+junto(?:\\s+442)?|pode\\s+parar|"
-    r"encerra(?:\\s+(?:o\\s+)?papo)?|"
-    r"para\\s+de\\s+responder|fim\\s+da\\s+conversa)"
-    r"[\\s!.]*$"
+    r"(?i)^\s*(?:valeu(?:\s+442)?|flw(?:\s+442)?|"
+    r"obrigad[oa](?:\s+442)?|falou(?:\s+442)?|"
+    r"tamo\s+junto(?:\s+442)?|pode\s+parar|"
+    r"encerra(?:\s+(?:o\s+)?papo)?|"
+    r"para\s+de\s+responder|fim\s+da\s+conversa)"
+    r"[\s!.]*$"
 )
 
 PADRAO_PERGUNTA_MEMBRO_442 = re.compile(
-    r"(?i)\\b(?:quem\\s+e[hé]|quem\\s+[ée]|"
-    r"conhece|sabe\\s+quem\\s+[ée]|"
-    r"qual(?:\\s+[ée])?\\s+(?:o\\s+)?cargo\\s+(?:do|da|de)|"
-    r"qual\\s+o\\s+nick\\s+(?:do|da|de))\\b"
+    r"(?i)\b(?:quem\s+e[hé]|quem\s+[ée]|"
+    r"conhece|sabe\s+quem\s+[ée]|"
+    r"qual(?:\s+[ée])?\s+(?:o\s+)?cargo\s+(?:do|da|de)|"
+    r"qual\s+o\s+nick\s+(?:do|da|de))\b"
 )
 PADRAO_INICIO_PERGUNTA_442 = re.compile(
-    r"(?i)^\\s*(?:(?:quem\\s+[ée]|quem\\s+e[hé]|conhece|"
-    r"sabe\\s+quem\\s+[ée])\\s+|"
-    r"qual(?:\\s+[ée])?\\s+(?:o\\s+)?cargo\\s+(?:do|da|de)\\s+|"
-    r"qual\\s+o\\s+nick\\s+(?:do|da|de)\\s+)"
+    r"(?i)^\s*(?:(?:quem\s+[ée]|quem\s+e[hé]|conhece|"
+    r"sabe\s+quem\s+[ée])\s+|"
+    r"qual(?:\s+[ée])?\s+(?:o\s+)?cargo\s+(?:do|da|de)\s+|"
+    r"qual\s+o\s+nick\s+(?:do|da|de)\s+)"
 )
-PADRAO_ALVO_ID_442 = re.compile(r"<@!?(\\d{15,22})>|\\b(\\d{15,22})\\b")
+PADRAO_ALVO_ID_442 = re.compile(r"<@!?(\d{15,22})>|\b(\d{15,22})\b")
 
 
 def _normalizar_442(valor):
     valor = unicodedata.normalize("NFKD", str(valor or ""))
     valor = "".join(c for c in valor if not unicodedata.combining(c))
     valor = valor.casefold()
-    return re.sub(r"\\s+", " ", re.sub(r"[^a-z0-9 ]", " ", valor)).strip()
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", valor)).strip()
 
 
 def _alvo_consulta_442(texto):
@@ -55,9 +55,9 @@ def _alvo_consulta_442(texto):
     if id_match:
         return ("id", next(x for x in id_match.groups() if x))
     texto = PADRAO_INICIO_PERGUNTA_442.sub("", texto)
-    texto = re.sub(r"(?i)^(?:o|a|um|uma|membro|jogador|player)\\s+", "", texto)
+    texto = re.sub(r"(?i)^(?:o|a|um|uma|membro|jogador|player)\s+", "", texto)
     texto = re.sub(r"[?!.]+$", "", texto).strip()
-    texto = re.sub(r"(?i)\\s+(?:aqui|na\\s+fac[cç][aã]o|no\\s+servidor|no\\s+discord)$", "", texto)
+    texto = re.sub(r"(?i)\s+(?:aqui|na\s+fac[cç][aã]o|no\s+servidor|no\s+discord)$", "", texto)
     return ("nome", texto.strip()) if len(texto.strip()) >= 2 else None
 
 
