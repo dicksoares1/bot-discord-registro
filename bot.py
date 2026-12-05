@@ -38364,6 +38364,30 @@ async def cmd_limpar_cache(ctx):
 
 
 # ════════════════════════════════════════════════════════════════════════════════
+# SHOWROOM EXPERIMENTAL — AMOSTRAS REAIS NO DISCORD, SEM ALTERAR PAINÉIS
+# Somente Cargo 01 / administradores, acionado manualmente em canal de teste.
+# ════════════════════════════════════════════════════════════════════════════════
+@bot.command(name="preview_paineis442")
+@commands.guild_only()
+async def comando_preview_paineis442(ctx):
+    if ctx.guild.id != GUILD_ID:
+        return
+    autorizado = (ctx.author.guild_permissions.administrator or
+                  any(cargo.id == CARGO_01_ID for cargo in ctx.author.roles))
+    if not autorizado:
+        await ctx.reply("❌ Apenas Cargo 01 ou administradores podem publicar prévias.",
+                        mention_author=False)
+        return
+    from vdr442_preview_paineis import publicar_previews_442
+    try:
+        await publicar_previews_442(ctx)
+    except Exception:
+        logger.exception("442: erro no showroom de componentes V2")
+        await ctx.reply("⚠️ Erro ao publicar a demonstração. Confira os logs.",
+                        mention_author=False)
+
+
+# ════════════════════════════════════════════════════════════════════════════════
 # BLINDAGEM GLOBAL — ESCUDO ANTI-CRASH E ANTI "INTERACTION FAILED"
 # ════════════════════════════════════════════════════════════════════════════════
 # ────────────────────────────────────────────────────────────────────────────────
