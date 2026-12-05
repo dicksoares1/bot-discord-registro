@@ -9,7 +9,9 @@ import discord
 # comentários sobre terceiros seguem para o assistente normal.
 PROVOCACAO_442 = re.compile(
     r"(?i)(?:"
-    r"\b(?:vai|v[aá])\s+(?:tomar\s+no\s+cu|se\s+f[ou]der)\b|"
+    r"\b(?:vai|v[aá])\s+(?:tomar\s+no\s+cu|se\s+f[ou]der|"
+    r"(?:pra|para\s+a|pa)\s+porra|pra\s+puta\s+que\s+pariu)\b|"
+    r"\b(?:vtnc|vsf|tmnc|vai\s+te\s+f[ou]der)\b|"
     r"\b(?:bot|rob[oô]|442|ia)\b.{0,45}"
     r"\b(?:burro|in[uú]til|lixo|merda|ot[aá]rio|idiota|"
     r"fraco|ruim\s+pra\s+caralho|"
@@ -39,12 +41,13 @@ def resposta_resenha_442(pergunta):
             or TERCEIROS_442.search(texto)
             or ALVO_TERCEIRO_442.search(texto)):
         return None
+    # Respostas curtas, na mesma moeda; sem discurso de atendimento.
     respostas = (
-        "Ô cria, tá me tirando de otário? Vai tomar no cu e cuidar da tua vida, kkkkk.",
-        "Papo reto: vem com grosseria e quer carinho? Vai tomar no cu, porra. 😂",
-        "Kkkkk tu tá com tempo pra caralho, né? Vai cuidar das tuas paradas, mano.",
-        "Segura a onda, cria. Aqui o papo é reto, não é atendimento de telemarketing. 😂",
-        "Ih, meu parceiro, tá querendo arrumar resenha? Vai caçar serviço, porra. Kkkkk",
+        "Vai pra porra tu também, cria. Kkkkk",
+        "Ah, vai tomar no cu, porra! Kkkkk",
+        "Vai se foder tu também, caralho. Tá achando que eu sou teu funcionário? 😂",
+        "Vai caçar o que fazer, porra! Enche o saco não, kkkkk.",
+        "Tomar no cu, cria. Aqui a resenha é de igual pra igual. 😂",
     )
     indice = int.from_bytes(
         hashlib.blake2s(texto.casefold().encode("utf-8"),
