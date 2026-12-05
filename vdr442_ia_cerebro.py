@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 import discord
 
 from vdr442_ia_admin import eh_proprietario_442
+from vdr442_ia_acoes import PADRAO_SEGREDO_442, guardar_nota_442
 from vdr442_ia_contexto import (
     _alvo_consulta_442, _buscar_membro_cache_442, _normalizar_442,
     consultar_perfil_membro_442,
@@ -56,6 +57,11 @@ PADRAO_TENDENCIA_442 = re.compile(
     r"\b(?:vendas?|produ[cç][aã]o|compras?)\b.{0,100}"
     r"\b(?:ca[ií]ram|subiram|aumentaram|diminu[ií]ram|semana|m[eê]s)\b"
 )
+PADRAO_PREFERENCIA_NATURAL_442 = re.compile(
+    r"(?i)^\s*(?:eu\s+)?(?:prefiro\s+que|gosto\s+quando|"
+    r"n[aã]o\s+gosto\s+quando|me\s+chama\s+de|"
+    r"me\s+responde\s+de)\s+(.{3,180})$"
+)
 PADRAO_CORRECAO_442 = re.compile(
     r"(?i)^\s*(?:n[aã]o\s+[ée]\s+isso|"
     r"t[aá]\s+errado|errou|corrig(?:e|indo)|"
@@ -93,6 +99,33 @@ NOMES_ATIVIDADE_442 = {
     "insumos": "entradas de insumos",
     "bau": "movimentações no baú",
 }
+
+
+async def aprender_preferencia_cerebro_442(pool, msg, texto):
+    """Aprende somente preferências pessoais expressas voluntariamente."""
+    if pool is None or not msg.guild:
+        return False
+    achou = PADRAO_PREFERENCIA_NATURAL_442.match(str(texto or "").strip())
+    if not achou:
+        return False
+    frase = str(texto).strip()[:200]
+    if PADRAO_SEGREDO_442.search(frase) or "@" in frase:
+        return False
+    try:
+        # Evita salvar a mesma frase várias vezes em memória.
+        async with pool.acquire() as conn:
+            existente = await conn.fetchval("""
+                SELECT notas FROM vdr442_ia_perfil
+                WHERE guild_id=$1 AND user_id=$2
+            """, msg.guild.id, msg.author.id)
+        if existente and frase.casefold() in existente.casefold():
+            return True
+        return await guardar_nota_442(
+            pool, msg.guild.id, msg.author.id, frase
+        )
+    except Exception:
+        log.exception("PATCH 030: preferência natural não foi registrada")
+        return False
 
 
 async def preparar_tabelas_cerebro_442(pool):
@@ -367,6 +400,8 @@ async def investigar_cerebro_442(msg, pool, pergunta):
     respostas diretas dispensam gasto de tokens.
     """
     texto = str(pergunta or "")[:1500]
+    # Aprendizado leve, sem treinar modelo ou guardar segredos.
+    await aprender_preferencia_cerebro_442(pool, msg, texto)
     if PADRAO_CAPACIDADES_442.search(texto):
         return True, (
             "Salve! Eu consigo trocar ideia sem tu repetir 442 toda hora, "
