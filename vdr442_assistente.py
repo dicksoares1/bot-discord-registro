@@ -13,6 +13,10 @@ from collections import defaultdict
 import aiohttp
 import discord
 from vdr442_ia_admin import receber_ordem_proprietario_442
+from vdr442_ia_cerebro import (
+    investigar_cerebro_442, instrucao_cerebro_442,
+    apagar_contexto_cerebro_442,
+)
 from vdr442_ia_contexto import (
     ativacao_continua_442, iniciar_sessao_442, encerrar_sessao_442,
     quer_encerrar_442, consultar_perfil_membro_442,
@@ -376,6 +380,7 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
             await salvar_preferencia_442(pool, guild_id, mensagem.author.id, "esquecer")
             await apagar_notas_442(pool, guild_id, mensagem.author.id)
             await apagar_estilo_442(pool, guild_id, mensagem.author.id)
+            await apagar_contexto_cerebro_442(pool, guild_id, mensagem.author.id)
             retorno = "✅ Apaguei seu histórico de conversas, notas permanentes e preferências do assistente."
         except Exception:
             log.exception("442: falha apagando memória pessoal")
@@ -436,6 +441,7 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
             if estilo_solicitado == "esquecer":
                 await apagar_notas_442(pool, guild_id, mensagem.author.id)
                 await apagar_estilo_442(pool, guild_id, mensagem.author.id)
+                await apagar_contexto_cerebro_442(pool, guild_id, mensagem.author.id)
                 retorno = "👑 Apaguei suas preferências, notas permanentes e memória de conversas."
             else:
                 retorno = ("👑 Fechado! Vou adaptar nosso papo para " +
@@ -448,24 +454,22 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
                                  allowed_mentions=discord.AllowedMentions.none())
         return True
 
-    if not chave_ia:
-        await mensagem.reply(
-            "⚠️ Minha IA ainda não está configurada. Avise a gerência.",
-            allowed_mentions=discord.AllowedMentions.none()
-        )
-        return True
-
     try:
-        # Busca membros reais no Discord antes de pedir ao modelo que responda.
-        # O modelo nunca deve inventar um apelido, identidade ou cargo.
-        consulta_membro, identidade_discord = await consultar_perfil_membro_442(
-            mensagem, pergunta, pool
+        # PATCH 030 — seleciona ferramentas e consulta fatos antes de usar a IA.
+        # A rota administrativa anterior é a ÚNICA capaz de executar ações.
+        tratada, retorno, identidade_discord = await investigar_cerebro_442(
+            mensagem, pool, pergunta
         )
-        if consulta_membro and not identidade_discord.startswith(
-            "CONSULTA FATUAL — MEMBRO DO SERVIDOR"
-        ):
+        if tratada:
             await mensagem.reply(
-                identidade_discord[:1900],
+                retorno[:1900],
+                allowed_mentions=discord.AllowedMentions.none()
+            )
+            return True
+        if not chave_ia:
+            await mensagem.reply(
+                "A IA tá sem chave, cria. As consultas diretas continuam "
+                "disponíveis; pra resposta livre preciso da configuração atual.",
                 allowed_mentions=discord.AllowedMentions.none()
             )
             return True
@@ -497,6 +501,7 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
             except Exception:
                 log.exception("442: não foi possível consultar estilo do membro")
         sistema=(
+            instrucao_cerebro_442() + "\n"
             "Você é o 442, parceiro da rapaziada do Vida Rasa 442, "
             "num servidor de GTA RP. Troque ideia em português BR, no clima "
             "favela/rua do RP: descontraído, direto, bem-humorado e acolhedor, "
@@ -550,7 +555,7 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
             )
         if identidade_discord:
             sistema += (
-                "\nCONSULTA REAL AO DISCORD (fatos verificados; "
+                "\nDADOS VERIFICADOS POR FERRAMENTAS (somente fatos; "
                 "pode usar somente esses dados para responder): " +
                 identidade_discord[:1350]
             )
