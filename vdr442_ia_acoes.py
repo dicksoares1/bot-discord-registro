@@ -298,6 +298,118 @@ async def apagar_notas_442(pool,guild_id,user_id):
         )
 
 
+
+# ───────────────────────────────────────────────────────────────────────────────
+# PATCH 027 — CONSULTAS SEGURAS E APRENDIZADO DE ESTILO
+# ───────────────────────────────────────────────────────────────────────────────
+PADRAO_STATUS_META_442 = re.compile(
+    r"(?i)\b(?:minha\s+meta|meu\s+progresso|quanto\s+(?:j[aá]\s+)?"
+    r"depositei|meus\s+dep[oó]sitos|minha\s+p[oó]lvora|"
+    r"minha\s+d[ií]vida|minhas\s+pend[eê]ncias)\b"
+)
+
+
+def intencao_status_meta_442(pergunta):
+    return bool(PADRAO_STATUS_META_442.search(str(pergunta or "")[:1500]))
+
+
+async def consultar_status_meta_442(mensagem, pool):
+    """Exibe somente dados do próprio membro e em sua sala privada cadastrada."""
+    if not pool or not getattr(mensagem, "guild", None):
+        return "Banco indisponível para consultar sua meta agora."
+    canal = mensagem.channel
+    usuario = mensagem.author
+    permissoes = canal.permissions_for(usuario)
+    if not (permissoes.view_channel and permissoes.read_message_history):
+        return "Você não pode consultar o histórico desta sala."
+    # Resposta é uma mensagem pública no canal: nunca publicar dados pessoais
+    # se o canal for visível para o cargo padrão do servidor.
+    publico = canal.permissions_for(mensagem.guild.default_role)
+    if publico.view_channel:
+        return ("Posso consultar seus valores na sua sala individual de metas, "
+                "não em um canal público.")
+    try:
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow("""
+                SELECT dinheiro, polvora_atual, polvora_total_semana,
+                       saldo_excedente
+                FROM metas
+                WHERE user_id=$1 AND canal_id=$2
+            """, str(usuario.id),str(canal.id))
+            if row is None:
+                return ("Esta não é a sala individual de metas cadastrada "
+                        "para o seu usuário.")
+            divida = await conn.fetchval("""
+                SELECT COALESCE(SUM(valor_divida),0) FROM metas_dividas
+                WHERE user_id=$1 AND pago=false
+            """,str(usuario.id))
+        def formatar(valor):
+            return f"{int(valor or 0):,}".replace(",", ".")
+        return (
+            "📊 **Seu progresso registrado no sistema**\n"
+            f"• Dinheiro depositado: **{formatar(row['dinheiro'])}**\n"
+            f"• Pólvora atual: **{formatar(row['polvora_atual'])}**\n"
+            f"• Pólvora na semana: **{formatar(row['polvora_total_semana'])}**\n"
+            f"• Saldo excedente: **{formatar(row['saldo_excedente'])}**\n"
+            f"• Dívida pendente registrada: **{formatar(divida)}**\n"
+            "Valores obtidos do PostgreSQL. Consulte o painel para "
+            "ver as regras e os objetivos vigentes."
+        )
+    except Exception:
+        logger.exception("442: consulta segura de meta falhou")
+        return "Falha ao consultar o banco. Nenhum valor foi inventado ou alterado."
+
+
+async def _tabela_estilo_442(pool):
+    async with pool.acquire() as conn:
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS vdr442_ia_estilo (
+                guild_id BIGINT NOT NULL,
+                user_id BIGINT NOT NULL,
+                interacoes INTEGER NOT NULL DEFAULT 0,
+                total_caracteres BIGINT NOT NULL DEFAULT 0,
+                atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                PRIMARY KEY(guild_id,user_id)
+            )
+        """)
+
+
+async def observar_estilo_442(pool, guild_id, user_id, pergunta):
+    """Armazena só métricas agregadas de texto, nunca dados pessoais."""
+    if pool is None:
+        return
+    await _tabela_estilo_442(pool)
+    async with pool.acquire() as conn:
+        await conn.execute("""
+            INSERT INTO vdr442_ia_estilo(
+                guild_id,user_id,interacoes,total_caracteres
+            ) VALUES($1,$2,1,$3)
+            ON CONFLICT(guild_id,user_id) DO UPDATE SET
+                interacoes=vdr442_ia_estilo.interacoes+1,
+                total_caracteres=vdr442_ia_estilo.total_caracteres+EXCLUDED.total_caracteres,
+                atualizado_em=NOW()
+        """, guild_id,user_id,min(len(str(pergunta)),1800))
+
+
+async def tendencia_estilo_442(pool, guild_id, user_id):
+    if pool is None:
+        return ""
+    await _tabela_estilo_442(pool)
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow("""
+            SELECT interacoes,total_caracteres FROM vdr442_ia_estilo
+            WHERE guild_id=$1 AND user_id=$2
+        """,guild_id,user_id)
+    if not row or row["interacoes"] < 5:
+        return ""
+    media = row["total_caracteres"] / max(1,row["interacoes"])
+    if media < 55:
+        return "O membro costuma escrever mensagens curtas: priorize respostas diretas."
+    if media >= 160:
+        return "O membro costuma detalhar as perguntas: forneça explicações mais completas."
+    return "O membro conversa de forma natural: varie entre respostas breves e explicações."
+
+
 async def _ids_paineis_442(pool, canal_id, usuario_meta_id):
     """IDs dos painéis oficiais persistentes; falha fechada se DB indisponível."""
     if not pool:
