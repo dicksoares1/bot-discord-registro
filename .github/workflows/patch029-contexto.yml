@@ -1,0 +1,19 @@
+name: PATCH 029 - IA de Conversa e Membros
+on:
+  pull_request:
+    paths:
+      - 'vdr442_assistente.py'
+      - 'vdr442_ia_contexto.py'
+      - 'tests/test_patch029_contexto.py'
+      - '.github/workflows/patch029-contexto.yml'
+  workflow_dispatch:
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Testar sintaxe, apelidos, sessão e exclusividade
+        run: python -m unittest discover -s tests -p 'test_patch029_contexto.py' -v
