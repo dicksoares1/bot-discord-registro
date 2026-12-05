@@ -411,19 +411,29 @@ async def alvo_contextual_cerebro_442(pool, msg, pergunta):
     alvo = _alvo_consulta_442(pergunta)
     if alvo:
         tipo, texto = alvo
-        if tipo == "id":
-            membro = msg.guild.get_member(int(texto))
-            if membro is None:
-                try:
-                    membro = await msg.guild.fetch_member(int(texto))
-                except (discord.HTTPException, discord.NotFound, discord.Forbidden):
-                    return None
-            return membro
-        encontrados = _buscar_membro_cache_442(msg.guild, tipo, texto)
-        return encontrados[0] if len(encontrados) == 1 else None
-    if ((PADRAO_CONTINUACAO_442.search(pergunta)
-            and PADRAO_ATIVIDADE_442.search(pergunta))
-            or PADRAO_COMPARAR_442.search(pergunta)):
+        # "quem é ele?", "qual o cargo dele?" referem-se ao assunto anterior;
+        # nunca procurar um membro chamado literalmente "ele".
+        if tipo == "nome" and re.match(
+            r"(?i)^\\s*(?:ele|ela|dele|dela)(?:\\s|$)", texto
+        ):
+            alvo = None
+        else:
+            if tipo == "id":
+                membro = msg.guild.get_member(int(texto))
+                if membro is None:
+                    try:
+                        membro = await msg.guild.fetch_member(int(texto))
+                    except (discord.HTTPException, discord.NotFound, discord.Forbidden):
+                        return None
+                return membro
+            encontrados = _buscar_membro_cache_442(msg.guild, tipo, texto)
+            return encontrados[0] if len(encontrados) == 1 else None
+    if alvo is None and (
+        (PADRAO_CONTINUACAO_442.search(pergunta)
+         and PADRAO_ATIVIDADE_442.search(pergunta))
+        or PADRAO_COMPARAR_442.search(pergunta)
+        or re.search(r"(?i)\\bquem\\s+[ée]\\s+(?:ele|ela)\\b", pergunta)
+    ):
         user_id = await recuperar_assunto_cerebro_442(pool, msg)
         if user_id:
             membro = msg.guild.get_member(int(user_id))
