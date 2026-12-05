@@ -227,6 +227,52 @@ async def executar_mencao_442(mensagem, pool, pergunta):
     return True
 
 
+
+
+async def sincronizar_identidades_atuais_442(pool, guild):
+    """Indexa membros já presentes no servidor sem bloquear o on_ready."""
+    if pool is None or guild is None:
+        return
+    try:
+        await preparar_identidades_442(pool)
+        membros = list(guild.members)
+        for indice in range(0, len(membros), 100):
+            grupo = membros[indice:indice+100]
+            perfis = [
+                (guild.id, m.id, str(m.name or "")[:100],
+                 str(m.nick or "")[:150], str(m.global_name or "")[:100])
+                for m in grupo
+            ]
+            aliases = [
+                (guild.id, m.id, nome)
+                for m in grupo for nome in nomes_identidade_442(m)
+            ]
+            async with pool.acquire() as conn:
+                async with conn.transaction():
+                    await conn.executemany("""
+                        INSERT INTO vdr442_ia_identidade_031
+                            (guild_id,user_id,username,apelido_atual,nome_global)
+                        VALUES($1,$2,$3,$4,$5)
+                        ON CONFLICT(guild_id,user_id) DO UPDATE SET
+                            username=EXCLUDED.username,
+                            apelido_atual=EXCLUDED.apelido_atual,
+                            nome_global=EXCLUDED.nome_global,
+                            atualizado_em=NOW()
+                    """, perfis)
+                    if aliases:
+                        await conn.executemany("""
+                            INSERT INTO vdr442_ia_alias_031
+                                (guild_id,user_id,alias)
+                            VALUES($1,$2,$3)
+                            ON CONFLICT(guild_id,user_id,alias) DO UPDATE SET
+                                ultimo_avistamento=NOW()
+                        """, aliases)
+            await asyncio.sleep(0.15)
+        log.info("PATCH 031: %s identidades verificadas no servidor %s",
+                 len(membros), guild.id)
+    except Exception:
+        log.exception("PATCH 031: falha isolada na indexação inicial")
+
 def registrar_observadores_identidade_442(bot, pool, guild_id):
     """Um registro de listeners por instância; acompanha mudanças sem polling."""
     if getattr(bot, "_vdr_identidades_listener_031", False):
@@ -247,3 +293,9 @@ def registrar_observadores_identidade_442(bot, pool, guild_id):
     bot.add_listener(_membro_alterado_442, "on_member_update")
     bot.add_listener(_membro_entrou_442, "on_member_join")
     bot._vdr_identidades_listener_031 = True
+    guild = bot.get_guild(guild_id)
+    if guild and pool:
+        asyncio.create_task(
+            sincronizar_identidades_atuais_442(pool, guild),
+            name="vdr442_indexar_identidades_031"
+        )
