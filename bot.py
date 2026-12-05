@@ -3309,7 +3309,7 @@ async def enviar_painel_registro():
         return
 
     embed = vdr_next_embed(
-        title='👑 PORTAL DE RECRUTAMENTO',
+        title='👑 CENTRAL DE RECRUTAMENTO',
         description=(
             '**VIDA RASA 442  •  SISTEMA OFICIAL**\n'
             'Sua jornada começa aqui. Faça seu cadastro e aguarde a aprovação da gerência.\n\n'
