@@ -13,6 +13,7 @@ from collections import defaultdict
 import aiohttp
 import discord
 from vdr442_ia_admin import receber_ordem_proprietario_442
+from vdr442_ia_resenha import responder_provocacao_442
 from vdr442_ia_canais import (
     registrar_evento_saida_442, restaurar_saidas_pendentes_442,
 )
@@ -357,6 +358,11 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
         )
         return True
     _tempos_442[chave]=agora
+
+    # PATCH 034 — resenha quando provocam diretamente o 442.
+    # Após as rotas administrativas e o cooldown; nunca menciona terceiros.
+    if await responder_provocacao_442(mensagem, pergunta):
+        return True
 
     # PATCH 031 — ping real SOMENTE quando o usuário pedir expressamente.
     # Permissões administrativas continuam no roteador anterior, independente.
