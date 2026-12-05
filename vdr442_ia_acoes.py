@@ -408,11 +408,12 @@ class ConfirmarLimpeza442(discord.ui.View):
             )
         except Exception as erro:
             logger.exception("442: falha ao limpar canal %s", self.canal_id)
-            motivo = (
-                "Permissões insuficientes para a limpeza."
-                if isinstance(erro, PermissionError)
-                else "A operação falhou; os detalhes técnicos foram registrados no Railway."
-            )
+            if isinstance(erro, (PermissionError, RuntimeError)):
+                # Exceções emitidas pelas validações deste módulo trazem somente
+                # motivos operacionais, sem stack trace ou credenciais.
+                motivo = str(erro)[:250]
+            else:
+                motivo = "Falha técnica não identificada; verifique o log do Railway."
             await registrar_diagnostico_442(
                 self.pool, interaction, "limpeza", "falha", motivo
             )
@@ -464,6 +465,9 @@ async def solicitar_limpeza_442(mensagem, pool, metas_cache, cargo_01_id):
             allowed_mentions=discord.AllowedMentions.none()
         )
         return None
+    except RuntimeError as erro:
+        logger.warning("442: limpeza não preparada na sala %s: %s", mensagem.channel.id, erro)
+        return "⚠️ Não iniciei a limpeza: " + str(erro)[:250]
     except Exception:
         logger.exception("442: não conseguiu preparar limpeza da sala %s", mensagem.channel.id)
         return "⚠️ Não consegui verificar o painel da sala, então não apaguei nada."
