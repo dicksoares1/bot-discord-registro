@@ -106,6 +106,195 @@ def resumo_preferencia_442(estilo):
     }.get(estilo, "")
 
 
+
+# ───────────────────────────────────────────────────────────────────────────────
+# PATCH 027 — DIAGNÓSTICOS REAIS DE OPERAÇÃO (SEM EXPOR SEGREDOS)
+# ───────────────────────────────────────────────────────────────────────────────
+PADRAO_DIAGNOSTICO_442 = re.compile(
+    r"\b(?:log(?:s)?|erro(?:s)?|falha(?:s)?|diagn[oó]stico|"
+    r"motivo|por\s+que|porque|pq|n[aã]o\s+consegui\w*)\b", re.I
+)
+PADRAO_CONTEXTO_OPERACAO_442 = re.compile(
+    r"\b(?:limp\w*|apag\w*|canal|sala|mensagen\w*|chat|"
+    r"n[aã]o\s+consegui\w*|deu\s+erro|falhou|log(?:s)?)\b", re.I
+)
+
+
+def intencao_diagnostico_442(pergunta):
+    """Identifica pedidos de explicação/registro, nunca como ordem de apagar."""
+    texto = str(pergunta or "")[:1500]
+    return bool(PADRAO_DIAGNOSTICO_442.search(texto) and
+                PADRAO_CONTEXTO_OPERACAO_442.search(texto))
+
+
+async def _tabela_diagnosticos_442(pool):
+    if pool is None:
+        return False
+    async with pool.acquire() as conn:
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS vdr442_ia_diagnosticos (
+                id BIGSERIAL PRIMARY KEY,
+                guild_id BIGINT NOT NULL,
+                canal_id BIGINT NOT NULL,
+                user_id BIGINT NOT NULL,
+                operacao VARCHAR(40) NOT NULL,
+                status VARCHAR(24) NOT NULL,
+                motivo TEXT NOT NULL,
+                criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+        await conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_ia_diag_canal_442
+            ON vdr442_ia_diagnosticos(guild_id,canal_id,criado_em DESC)
+        """)
+    return True
+
+
+async def registrar_diagnostico_442(pool, mensagem, operacao, status, motivo):
+    """Persiste apenas descrição operacional pública: jamais traceback ou credenciais."""
+    if not pool or not getattr(mensagem, "guild", None):
+        return False
+    try:
+        await _tabela_diagnosticos_442(pool)
+        async with pool.acquire() as conn:
+            await conn.execute("""
+                INSERT INTO vdr442_ia_diagnosticos
+                    (guild_id,canal_id,user_id,operacao,status,motivo)
+                VALUES ($1,$2,$3,$4,$5,$6)
+            """, mensagem.guild.id, mensagem.channel.id, mensagem.author.id,
+                 str(operacao)[:40], str(status)[:24], str(motivo)[:500])
+        return True
+    except Exception:
+        logger.exception("442: falha gravando diagnóstico operacional")
+        return False
+
+
+async def consultar_diagnostico_442(mensagem, pool, cargo_01_id):
+    """Somente os próprios registros no canal ou gerência do mesmo canal."""
+    if not pool:
+        return "Não consigo consultar o diagnóstico: banco indisponível. Nada foi alterado."
+    canal = mensagem.channel
+    usuario = mensagem.author
+    if not getattr(mensagem, "guild", None):
+        return "A consulta precisa ser feita no servidor."
+    perms = canal.permissions_for(usuario)
+    if not (perms.view_channel and perms.read_message_history):
+        return "Você não possui acesso ao histórico deste canal."
+    gerente = bool(perms.administrator or perms.manage_messages or
+                   any(c.id == cargo_01_id for c in getattr(usuario, "roles", [])))
+    try:
+        await _tabela_diagnosticos_442(pool)
+        async with pool.acquire() as conn:
+            if gerente:
+                rows = await conn.fetch("""
+                    SELECT id,operacao,status,motivo,criado_em,user_id
+                    FROM vdr442_ia_diagnosticos
+                    WHERE guild_id=$1 AND canal_id=$2
+                    ORDER BY criado_em DESC LIMIT 3
+                """, mensagem.guild.id, canal.id)
+            else:
+                rows = await conn.fetch("""
+                    SELECT id,operacao,status,motivo,criado_em,user_id
+                    FROM vdr442_ia_diagnosticos
+                    WHERE guild_id=$1 AND canal_id=$2 AND user_id=$3
+                    ORDER BY criado_em DESC LIMIT 3
+                """, mensagem.guild.id, canal.id, usuario.id)
+    except Exception:
+        logger.exception("442: falha consultando diagnósticos")
+        return "Não consegui consultar os registros agora. Nada foi alterado."
+    if not rows:
+        return ("Não encontrei uma tentativa registrada para você neste canal. "
+                "Não vou inventar um log. Se foi uma limpeza anterior a esta "
+                "atualização, não havia diagnóstico persistente para recuperar. "
+                "Você pode repetir a solicitação; a próxima tentativa ficará registrada.")
+    linhas = ["**🔎 Diagnósticos registrados neste canal:**"]
+    for row in rows:
+        data = row["criado_em"].strftime("%d/%m/%Y %H:%M UTC")
+        linhas.append(
+            f"• **#{row['id']} | {row['operacao']} | {row['status']}** "
+            f"({data})\n  Motivo: {row['motivo']}"
+        )
+    linhas.append("Registro operacional resumido; detalhes técnicos ficam no Railway.")
+    return "\n".join(linhas)[:1850]
+
+
+# ───────────────────────────────────────────────────────────────────────────────
+# PATCH 027 — MEMÓRIA DURADOURA DE PREFERÊNCIAS EXPLÍCITAS
+# ───────────────────────────────────────────────────────────────────────────────
+PADRAO_MEMORIZAR_442 = re.compile(
+    r"(?i)^\s*(?:lembre(?:-se)?|lembra|memorize|guarde)\s+"
+    r"(?:de\s+)?que\s+(.{3,400})$"
+)
+PADRAO_SEGREDO_442 = re.compile(
+    r"(?i)\b(?:senha|password|token|api[_ -]?key|secret|chave\s+pix|"
+    r"cpf|rg|passaporte|telefone|endere[cç]o|email|e-mail|"
+    r"cart[aã]o|n[uú]mero\s+de\s+conta|discord\s+id|steamhex|"
+    r"permiss[aã]o|administrador|admin|cargo\s+0[123])\b"
+)
+
+
+def nota_memoria_442(pergunta):
+    texto = str(pergunta or "").strip()
+    achou = PADRAO_MEMORIZAR_442.match(texto)
+    if not achou:
+        return None
+    nota = achou.group(1).strip().rstrip(".")
+    if PADRAO_SEGREDO_442.search(nota) or "@" in nota or len(nota) > 250:
+        return ""
+    return nota
+
+
+async def _tabela_perfil_442(pool):
+    async with pool.acquire() as conn:
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS vdr442_ia_perfil (
+                guild_id BIGINT NOT NULL,
+                user_id BIGINT NOT NULL,
+                notas TEXT NOT NULL DEFAULT '',
+                atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                PRIMARY KEY (guild_id,user_id)
+            )
+        """)
+
+
+async def guardar_nota_442(pool, guild_id, user_id, nota):
+    if pool is None:
+        return False
+    await _tabela_perfil_442(pool)
+    async with pool.acquire() as conn:
+        await conn.execute("""
+            INSERT INTO vdr442_ia_perfil(guild_id,user_id,notas)
+            VALUES ($1,$2,$3)
+            ON CONFLICT(guild_id,user_id)
+            DO UPDATE SET notas=RIGHT(
+                vdr442_ia_perfil.notas || E'\\n' || EXCLUDED.notas, 1400
+            ), atualizado_em=NOW()
+        """,guild_id,user_id,nota)
+    return True
+
+
+async def ler_notas_442(pool, guild_id, user_id):
+    if pool is None:
+        return ""
+    await _tabela_perfil_442(pool)
+    async with pool.acquire() as conn:
+        return (await conn.fetchval(
+            "SELECT notas FROM vdr442_ia_perfil WHERE guild_id=$1 AND user_id=$2",
+            guild_id,user_id
+        )) or ""
+
+
+async def apagar_notas_442(pool,guild_id,user_id):
+    if not pool:
+        return
+    await _tabela_perfil_442(pool)
+    async with pool.acquire() as conn:
+        await conn.execute(
+            "DELETE FROM vdr442_ia_perfil WHERE guild_id=$1 AND user_id=$2",
+            guild_id,user_id
+        )
+
+
 async def _ids_paineis_442(pool, canal_id, usuario_meta_id):
     """IDs dos painéis oficiais persistentes; falha fechada se DB indisponível."""
     if not pool:
