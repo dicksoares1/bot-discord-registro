@@ -14,6 +14,7 @@ import aiohttp
 import discord
 from vdr442_ia_admin import receber_ordem_proprietario_442
 from vdr442_ia_resenha import responder_provocacao_442
+from vdr442_ia_resenha_mencao import executar_resenha_dirigida_035
 from vdr442_ia_historico import ler_conversa_canal_442, instrucao_historico_442
 from vdr442_ia_canais import (
     registrar_evento_saida_442, restaurar_saidas_pendentes_442,
@@ -348,6 +349,11 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
     # A identidade é conferida novamente na confirmação, sem conceder
     # ferramentas ao modelo de linguagem nem a membros comuns.
     if await receber_ordem_proprietario_442(mensagem, bot, pool, pergunta):
+        return True
+
+    # PATCH 035 — recado de resenha explícito para membro identificado,
+    # com menção real apenas quando solicitada e sem passar pela Groq.
+    if await executar_resenha_dirigida_035(mensagem, pool, pergunta):
         return True
 
     chave=(guild_id,mensagem.author.id)
