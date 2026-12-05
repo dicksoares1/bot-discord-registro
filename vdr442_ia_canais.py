@@ -22,7 +22,7 @@ CANAIS_PROTEGIDOS_442 = {
 }
 EXCLUIR_AQUI_442 = re.compile(
     r"(?i)^\s*(?:exclu(?:i|ir|a)|apag(?:a|ar|ue)|"
-    r"delet(?:a|ar|e)|remov(?:a|er))\s+"
+    r"delet(?:a|ar|e)|remov(?:a|er|e))\s+"
     r"(?:(?:essa|esta|esse|este|a|o)\s+)?"
     r"(?:sala|canal)(?:\s+(?:aqui|atual))?\s*[.!?]*$"
 )
@@ -116,11 +116,13 @@ def _canal_exclusao_permitido_442(canal):
 
 class ConfirmacaoExcluirCanal442(discord.ui.View):
     """Confirmação temporária de canal atual; alvo imutável por ID."""
-    def __init__(self, bot, pool, guild_id, owner_id, canal_id, nome_canal):
+    def __init__(self, bot, pool, guild_id, owner_id, canal_id, nome_canal,
+                 meta_user_id):
         super().__init__(timeout=120)
         self.bot, self.pool = bot, pool
         self.guild_id, self.owner_id = guild_id, owner_id
         self.canal_id, self.nome_canal = canal_id, nome_canal
+        self.meta_user_id = meta_user_id
         self.operacao_id = uuid.uuid4()
         self.trava = asyncio.Lock()
         self.executado = False
@@ -162,6 +164,13 @@ class ConfirmacaoExcluirCanal442(discord.ui.View):
                     )
                     return
                 meta = await buscar_meta_canal_442(self.pool, canal.id)
+                if (str(meta["user_id"]) if meta else None) != self.meta_user_id:
+                    await interaction.followup.send(
+                        "O vínculo da sala de metas mudou desde o pedido. "
+                        "Nada foi excluído; faça a solicitação novamente.",
+                        ephemeral=True
+                    )
+                    return
                 snapshot = {
                     "canal": canal.id, "nome": canal.name,
                     "categoria_id": canal.category_id,
@@ -247,7 +256,8 @@ async def solicitar_exclusao_atual_442(mensagem, bot, pool):
             return True
         view = ConfirmacaoExcluirCanal442(
             bot, pool, mensagem.guild.id, mensagem.author.id,
-            canal.id, canal.name
+            canal.id, canal.name,
+            str(meta["user_id"]) if meta else None
         )
         embed = discord.Embed(
             title="👑 Confirmar exclusão da sala atual",
@@ -313,7 +323,8 @@ class DecisaoSaidaMembro442(discord.ui.View):
                         SELECT * FROM vdr442_ia_saidas_pendentes_033
                         WHERE guild_id=$1 AND user_id=$2 AND canal_id=$3
                     """, self.guild_id, self.user_id, self.canal_id)
-                if not registro or registro["estado"] != "pendente":
+                if (not registro or registro["estado"] != "pendente"
+                        or int(registro["mensagem_id"] or 0) != interaction.message.id):
                     await interaction.followup.send(
                         "Essa decisão já foi registrada.", ephemeral=True
                     )
