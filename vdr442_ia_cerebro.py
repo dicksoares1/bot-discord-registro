@@ -498,7 +498,13 @@ async def investigar_cerebro_442(msg, pool, pergunta):
 
     # Perfil concreto, incluindo atividades, quando pedido "quem é".
     if _alvo_consulta_442(texto):
-        tratada, resposta = await consultar_perfil_membro_442(msg, texto, pool)
+        alvo_pergunta = _alvo_consulta_442(texto)
+        consulta = texto
+        if (alvo_pergunta and alvo_pergunta[0] == "nome"
+                and re.match(r"(?i)^\\s*(?:ele|ela|dele|dela)(?:\\s|$)",
+                             alvo_pergunta[1])):
+            consulta = f"quem é <@{membro.id}>?"
+        tratada, resposta = await consultar_perfil_membro_442(msg, consulta, pool)
         if tratada:
             if not resposta.startswith("CONSULTA FATUAL — MEMBRO DO SERVIDOR"):
                 return True, resposta, ""
