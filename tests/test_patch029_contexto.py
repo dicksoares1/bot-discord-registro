@@ -119,7 +119,10 @@ class TestarPatch029(unittest.TestCase):
         c = (ROOT / "vdr442_ia_contexto.py").read_text(encoding="utf-8")
         self.assertIn("receber_ordem_proprietario_442(", a)
         self.assertIn("ativacao_continua_442(", a)
-        self.assertIn("consultar_perfil_membro_442(", a)
+        # PATCH 030: o assistente usa o orquestrador, que delega ao módulo de perfis.
+        cerebro = (ROOT / "vdr442_ia_cerebro.py").read_text(encoding="utf-8")
+        self.assertIn("investigar_cerebro_442(", a)
+        self.assertIn("consultar_perfil_membro_442(", cerebro)
         self.assertNotIn("member.kick(", c)
         self.assertNotIn("member.add_roles(", c)
         self.assertNotIn("eval(", c)
