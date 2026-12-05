@@ -31,7 +31,7 @@ def intencao_limpeza_442(pergunta):
 def classificar_preferencia_442(pergunta):
     """Mudanças explícitas de preferência; nada de inferir perfil pessoal sensível."""
     texto = (pergunta or "").strip().lower()
-    if re.search(r"\b(?:esquec(?:a|e|er)|apag(?:a|ue|ar)|limp(?:a|ar))\b.{0,50}\b(?:prefer[eê]ncias|meu jeito de conversar)\b", texto):
+    if re.search(r"\b(?:esque(?:ça|ce|cer|ca)|apag(?:a|ue|ar)|limp(?:a|ar))\b.{0,50}\b(?:prefer[eê]ncias|meu jeito de conversar)\b", texto):
         return "esquecer"
     if re.search(r"\b(?:prefiro|responda|responde|fale|fala)\b.{0,60}\b(?:curt[oa]s?|resumid[oa]s?|diret[oa]s?|objetiv[oa]s?)\b", texto):
         return "curto"
