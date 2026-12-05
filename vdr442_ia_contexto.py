@@ -9,6 +9,7 @@ import unicodedata
 from collections import defaultdict
 
 import discord
+from vdr442_ia_identidades import resolver_identidade_442
 
 # Sessão por usuário E canal: não captura conversa de outra pessoa.
 # Persistência não é necessária: após reinício, exige nova invocação.
@@ -248,33 +249,15 @@ async def consultar_perfil_membro_442(mensagem, pergunta, pool):
     if not mensagem.channel.permissions_for(mensagem.author).view_channel:
         return True, "Não tenho como consultar esse canal."
     tipo, valor = alvo
-    encontrados = _buscar_membro_cache_442(guild, tipo, valor)
-    if not encontrados and tipo == "id":
-        try:
-            encontrado = await guild.fetch_member(int(valor))
-            encontrados = [encontrado] if encontrado else []
-        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-            pass
-    if not encontrados and tipo == "nome":
-        try:
-            candidatos = await guild.query_members(query=valor[:32], limit=30)
-            encontrados = [
-                m for m in candidatos
-                if _normalizar_442(valor) in " ".join(_identidade_member_442(m))
-            ][:8]
-        except (discord.HTTPException, discord.ClientException, AttributeError):
-            pass
-    if not encontrados:
-        return True, (
-            f"Não achei {discord.utils.escape_markdown(valor)} no Discord, cria. "
-            "Manda o @ ou ID da pessoa que eu procuro certinho."
-        )
-    if len(encontrados) != 1:
-        nomes = ", ".join(
-            discord.utils.escape_markdown(m.display_name) for m in encontrados[:5]
-        )
-        return True, f"Encontrei mais de um com esse nome: {nomes}. Qual é? Manda o @."
-    membro = encontrados[0]
+    membro, opcoes, motivo = await resolver_identidade_442(
+        guild, pool, valor
+    )
+    if membro is None:
+        if opcoes:
+            nomes = ", ".join(discord.utils.escape_markdown(m.display_name)
+                              for m in opcoes[:5])
+            return True, f"Tem mais de um membro com esse nome: {nomes}. Manda o @ certo."
+        return True, motivo or "Não encontrei esse membro no Discord."
     dados = _resumo_membro_442(membro, mensagem.channel)
     cargos = ", ".join(discord.utils.escape_markdown(c) for c in dados["cargos"])
     atividades = await perfil_atuacao_442(pool, membro)
