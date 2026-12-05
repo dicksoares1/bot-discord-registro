@@ -414,7 +414,7 @@ async def alvo_contextual_cerebro_442(pool, msg, pergunta):
         # "quem é ele?", "qual o cargo dele?" referem-se ao assunto anterior;
         # nunca procurar um membro chamado literalmente "ele".
         if tipo == "nome" and re.match(
-            r"(?i)^\\s*(?:ele|ela|dele|dela)(?:\\s|$)", texto
+            r"(?i)^\s*(?:ele|ela|dele|dela)(?:\s|$)", texto
         ):
             alvo = None
         else:
@@ -432,7 +432,7 @@ async def alvo_contextual_cerebro_442(pool, msg, pergunta):
         (PADRAO_CONTINUACAO_442.search(pergunta)
          and PADRAO_ATIVIDADE_442.search(pergunta))
         or PADRAO_COMPARAR_442.search(pergunta)
-        or re.search(r"(?i)\\bquem\\s+[ée]\\s+(?:ele|ela)\\b", pergunta)
+        or re.search(r"(?i)\bquem\s+[ée]\s+(?:ele|ela)\b", pergunta)
     ):
         user_id = await recuperar_assunto_cerebro_442(pool, msg)
         if user_id:
@@ -501,7 +501,7 @@ async def investigar_cerebro_442(msg, pool, pergunta):
         alvo_pergunta = _alvo_consulta_442(texto)
         consulta = texto
         if (alvo_pergunta and alvo_pergunta[0] == "nome"
-                and re.match(r"(?i)^\\s*(?:ele|ela|dele|dela)(?:\\s|$)",
+                and re.match(r"(?i)^\s*(?:ele|ela|dele|dela)(?:\s|$)",
                              alvo_pergunta[1])):
             consulta = f"quem é <@{membro.id}>?"
         tratada, resposta = await consultar_perfil_membro_442(msg, consulta, pool)
