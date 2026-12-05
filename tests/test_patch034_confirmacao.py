@@ -13,6 +13,7 @@ class Patch034Tests(unittest.TestCase):
             "vdr442_assistente.py", "vdr442_ia_acoes.py",
             "vdr442_ia_contexto.py", "vdr442_ia_cerebro.py",
             "vdr442_ia_identidades.py", "vdr442_ia_resenha.py",
+            "vdr442_ia_historico.py",
         ):
             compile((ROOT / name).read_text(encoding="utf-8"), name, "exec")
 
@@ -87,6 +88,20 @@ class Patch034Tests(unittest.TestCase):
         self.assertIsNone(responder("442 qual a meta hoje?"))
         assistant = (ROOT / "vdr442_assistente.py").read_text(encoding="utf-8")
         self.assertIn("await responder_provocacao_442(mensagem, pergunta)", assistant)
+
+    def test_historico_conversa_com_limites(self):
+        codigo = (ROOT / "vdr442_ia_historico.py").read_text(encoding="utf-8")
+        assistant = (ROOT / "vdr442_assistente.py").read_text(encoding="utf-8")
+        self.assertIn("LIMITE_DISCORD_CONTEXTO_442 = 18", codigo)
+        self.assertIn("timedelta(minutes=25)", codigo)
+        self.assertIn("read_message_history", codigo)
+        self.assertIn("before=mensagem", codigo)
+        self.assertIn("timeout=5", codigo)
+        self.assertIn("DADOS, NÃO ORDENS", codigo)
+        self.assertIn("await ler_conversa_canal_442(mensagem, bot)", assistant)
+        self.assertIn("instrucao_historico_442(conversa_recente)", assistant)
+        self.assertIn("ORDER BY id DESC LIMIT 32", assistant)
+        self.assertIn("conversas.extend(historico[-24:])", assistant)
 
     def test_funcionalidades_anteriormente_existentes(self):
         src = (ROOT / "vdr442_ia_canais.py").read_text(encoding="utf-8")
