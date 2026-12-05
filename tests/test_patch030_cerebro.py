@@ -58,6 +58,7 @@ class TestesCerebro030(unittest.TestCase):
 
     def test_memoria_contextual_resolve_ele(self):
         env = {
+            "re": re,
             "discord": types.SimpleNamespace(
                 HTTPException=Exception, NotFound=Exception, Forbidden=Exception
             ), "PADRAO_CONTINUACAO_442": carregar_padroes()["PADRAO_CONTINUACAO_442"],
