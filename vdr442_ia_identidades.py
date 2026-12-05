@@ -11,19 +11,26 @@ import unicodedata
 import discord
 
 log = logging.getLogger("vida_rasa_442_identidades")
+# O usuário pode combinar verbos e colocar um motivo depois do nome.
+# Captura a ORDEM inteira; a extração do alvo fica num procedimento separado.
 CHAMAR_MEMBRO_442 = re.compile(
-    r"(?i)^\s*(?:(?:pode|consegue|da\s+pra|dá\s+pra|por\s+favor)\s+)?"
-    r"(?:cham(?:a|ar|e)|marc(?:a|ar|a\s+a[ií])|mencion(?:a|ar|e)|"
-    r"d[aá]\s+um\s+salve\s+(?:pro|pra|para))\s+"
-    r"(?:(?:aqui|a[ií])\s+)?(?:o|a|pro|pra|para|pelo|pela)?\s*"
-    r"(?P<alvo><@!?\d{15,22}>|\d{15,22}|[\wÀ-ÿ][\wÀ-ÿ\s._-]{1,75}?)"
-    r"(?:\s+(?:aqui|a[ií])(?:\s+(?:na|nessa)\s+(?:conversa|sala|chat))?"
-    r"|\s+(?:na|nessa)\s+(?:conversa|sala|chat))?"
-    r"\s*[.!?]*$"
+    r"(?i)^\s*(?:(?:pode|consegue|d[aá]\s+pra|por\s+favor)\s+)?"
+    r"(?:cham(?:a|ar|e)|marc(?:a|ar|e)|mencion(?:a|ar|e)|"
+    r"d[aá]\s+um\s+salve)"
+    r"(?:\s+e\s+(?:cham(?:a|ar|e)|marc(?:a|ar|e)|mencion(?:a|ar|e)))*"
+    r"\s+(?P<resto>.+?)\s*$"
+)
+FINALIDADE_MENCAO_442 = re.compile(
+    r"(?i)\s+(?:a[ií]|aqui|pra|para|pro|porque|pois|"
+    r"que\s+(?:eu|a\s+gente|n[oó]s)|"
+    r"na\s+conversa|nessa\s+conversa|no\s+chat|neste\s+canal)"
+    r"(?=\s|[!?.,]|$)"
 )
 # Em mensagens simples, só identificar uma menção com nome/ID de membro.
 DISCORD_ID_442 = re.compile(r"^(?:<@!?(\d{15,22})>|(\d{15,22}))$")
 PREFIXO_PASSAPORTE_442 = re.compile(r"^\s*\d{1,9}\s*[-–|:]\s*")
+PASSAPORTE_EXATO_442 = re.compile(r"^\d{1,9}$")
+
 
 
 def normalizar_identidade_442(valor):
@@ -129,9 +136,23 @@ async def _buscar_aliases_salvos_442(pool, guild_id, nome):
         return []
 
 
+async def _membros_disponiveis_442(guild):
+    """Caso o cache esteja incompleto, solicita a lista ao Discord uma única vez."""
+    membros = list(guild.members)
+    if getattr(guild, "chunked", True) is False:
+        try:
+            await asyncio.wait_for(guild.chunk(cache=True), timeout=20)
+            membros = list(guild.members)
+        except (asyncio.TimeoutError, discord.HTTPException,
+                discord.ClientException, AttributeError):
+            log.warning("PATCH 032: chunk de membros indisponível no Discord")
+    return membros
+
+
 async def resolver_identidade_442(guild, pool, alvo):
-    """Retorna (membro, candidatos, motivo).
-    Identidade ativa tem prioridade; alias histórico pode ser ambíguo.
+    """Chave real é o Discord ID; passaporte RP é identificado pelo apelido.
+
+    Retorna (membro, candidatos, motivo), nunca cria um ID a partir de passaporte.
     """
     original = str(alvo or "").strip()
     identificado = DISCORD_ID_442.fullmatch(original)
@@ -142,35 +163,50 @@ async def resolver_identidade_442(guild, pool, alvo):
             try:
                 membro = await guild.fetch_member(id_)
             except (discord.HTTPException, discord.Forbidden, discord.NotFound):
-                pass
+                membro = None
         if membro:
             await atualizar_identidade_442(pool, membro)
             return membro, [], None
-        return None, [], "Não encontrei esse ID entre os membros atuais do servidor."
+        return None, [], "Não encontrei esse Discord ID entre os membros do servidor."
 
     nome = normalizar_identidade_442(original)
     if len(nome) < 2:
-        return None, [], "Me passa um apelido ou o @ do membro, cria."
-    # Primeiro procurar identidade atual: nomes e apelidos presentes no Discord.
-    exatos = [m for m in guild.members if nome in nomes_identidade_442(m)]
+        return None, [], "Me passa o nome, passaporte RP ou @ do membro, cria."
+    membros = await _membros_disponiveis_442(guild)
+
+    # 8343 é o passaporte RP, não um Discord ID de 17-20 dígitos.
+    if PASSAPORTE_EXATO_442.fullmatch(nome):
+        padrao = re.compile(r"^\s*" + re.escape(nome) + r"\s*[-–|:]")
+        por_passaporte = [
+            m for m in membros
+            if padrao.match(str(getattr(m, "nick", "") or
+                                getattr(m, "display_name", "") or ""))
+        ]
+        if len(por_passaporte) == 1:
+            await atualizar_identidade_442(pool, por_passaporte[0])
+            return por_passaporte[0], [], None
+        if len(por_passaporte) > 1:
+            return None, por_passaporte[:6], "Passaporte repetido em mais de um apelido."
+        return None, [], "Não achei esse passaporte RP nos apelidos. Me manda o @."
+
+    exatos = [m for m in membros if nome in nomes_identidade_442(m)]
     if len(exatos) == 1:
         await atualizar_identidade_442(pool, exatos[0])
         return exatos[0], [], None
     if len(exatos) > 1:
         return None, exatos[:6], "Mais de uma pessoa usa esse nome atualmente."
 
-    # Histórico: se um apelido já pertenceu a mais de uma conta, NÃO presumir.
+    # Histórico de apelidos. Uma grafia antiga só é aceita se ligar a um ID único.
     antigos = await _buscar_aliases_salvos_442(pool, guild.id, nome)
-    antigos_ativos = [guild.get_member(uid) for uid in antigos]
-    antigos_ativos = [m for m in antigos_ativos if m is not None]
+    ids_antigos = set(antigos)
+    antigos_ativos = [m for m in membros if m.id in ids_antigos]
     if len(antigos_ativos) == 1:
         return antigos_ativos[0], [], None
     if len(antigos_ativos) > 1:
-        return None, antigos_ativos[:6], "Esse apelido já foi usado por mais de uma conta."
+        return None, antigos_ativos[:6], "Esse apelido já pertenceu a mais de uma conta."
 
-    # Por fim, procurar trecho de nick, usando limites para não confundir pessoas.
     semelhantes = [
-        m for m in guild.members
+        m for m in membros
         if any(nome in alias for alias in nomes_identidade_442(m))
     ][:8]
     if len(semelhantes) == 1:
@@ -178,12 +214,23 @@ async def resolver_identidade_442(guild, pool, alvo):
         return semelhantes[0], [], None
     if semelhantes:
         return None, semelhantes[:6], "Achei mais de um membro com nome parecido."
-    return None, [], "Não achei esse apelido. Manda o @ ou Discord ID pra eu conferir."
+    return None, [], "Não achei esse apelido. Manda o @ ou o passaporte RP pra conferir."
 
 
 def pedido_mencao_442(pergunta):
-    achou = CHAMAR_MEMBRO_442.fullmatch(str(pergunta or "").strip())
-    return achou.group("alvo").strip() if achou else None
+    texto = str(pergunta or "").strip()
+    achou = CHAMAR_MEMBRO_442.fullmatch(texto)
+    if not achou:
+        return None
+    resto = achou.group("resto").strip()
+    resto = re.sub(r"(?i)^(?:aqui\s+)?(?:o|a|pro|pra|para|pelo|pela)\s+", "", resto)
+    # "abobrinha ai pra falarmos com ele": alvo é só "abobrinha".
+    # Não cortar a primeira palavra de nomes compostos como "Ana Clara".
+    fim = FINALIDADE_MENCAO_442.search(resto)
+    if fim:
+        resto = resto[:fim.start()]
+    resto = resto.strip(" \t.,!?;:")
+    return resto if len(resto) >= 2 else None
 
 
 async def executar_mencao_442(mensagem, pool, pergunta):
