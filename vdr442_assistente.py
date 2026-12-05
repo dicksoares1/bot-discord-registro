@@ -15,6 +15,7 @@ import discord
 from vdr442_ia_admin import receber_ordem_proprietario_442
 from vdr442_ia_resenha import responder_provocacao_442
 from vdr442_ia_resenha_mencao import executar_resenha_dirigida_035
+from vdr442_ia_dedupe import reivindicar_mensagem_442
 from vdr442_ia_historico import ler_conversa_canal_442, instrucao_historico_442
 from vdr442_ia_canais import (
     registrar_evento_saida_442, restaurar_saidas_pendentes_442,
@@ -322,6 +323,10 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
         return False
     if not isinstance(mensagem.author, discord.Member):
         return False
+    # PATCH 036: reivindica a mensagem ANTES de qualquer resposta, memória,
+    # menção ou ordem administrativa. Outra instância não responde novamente.
+    if not await reivindicar_mensagem_442(mensagem, pool):
+        return True
     pergunta = _pergunta_442(mensagem,bot.user)
     if quer_encerrar_442(pergunta):
         encerrar_sessao_442(mensagem)
