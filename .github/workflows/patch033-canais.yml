@@ -1,0 +1,21 @@
+name: PATCH 033 - Exclusao autorizada e saida de membros
+on:
+  pull_request:
+    paths:
+      - 'vdr442_ia_canais.py'
+      - 'vdr442_ia_admin.py'
+      - 'vdr442_assistente.py'
+      - 'tests/test_patch033_canais.py'
+      - '.github/workflows/patch033-canais.yml'
+  workflow_dispatch:
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Sintaxe, permissoes, confirmacao e persistencia
+        run: python -m unittest discover -s tests -p 'test_patch033_canais.py' -v

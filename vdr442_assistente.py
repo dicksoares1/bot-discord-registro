@@ -13,6 +13,9 @@ from collections import defaultdict
 import aiohttp
 import discord
 from vdr442_ia_admin import receber_ordem_proprietario_442
+from vdr442_ia_canais import (
+    registrar_evento_saida_442, restaurar_saidas_pendentes_442,
+)
 from vdr442_ia_identidades import (
     executar_mencao_442, registrar_observadores_identidade_442,
     atualizar_identidade_442,
@@ -147,6 +150,8 @@ async def preparar_assistente_442(bot, pool, guild_id):
         # Mantém ID, nick e nomes atuais/anteriores correlacionados no PostgreSQL.
         registrar_observadores_identidade_442(bot, pool, guild_id)
         await _tabelas_assistente_442(pool)
+        registrar_evento_saida_442(bot, pool, guild_id)
+        await restaurar_saidas_pendentes_442(bot, pool, guild_id)
         guild = bot.get_guild(guild_id)
         canal = guild.get_channel(IA_CANAL) if guild else None
         if not isinstance(canal, discord.TextChannel):
