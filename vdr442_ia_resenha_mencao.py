@@ -17,7 +17,7 @@ ORDEM_RESENHA_035 = re.compile(
     r"(?i)^\s*(?:fala|manda|diz|avisa)\s+"
     r"(?:(?:pro|pra|para\s+o|para\s+a|ao|à|a|o)\s+)"
     r"(?P<nome><@!?\d{15,22}>|\d{1,22}|[\wÀ-ÿ][\wÀ-ÿ ._-]{1,70}?)"
-    r"\s+(?P<recado>(?:ir\s+)?se\s+foder|"
+    r"\s+(?P<recado>(?:ir\s+)?se\s+f[ou]der|"
     r"(?:ir\s+)?tomar\s+no\s+cu|"
     r"cuidar\s+da\s+vida\s+del[ea]|"
     r"cuidar\s+da\s+(?:sua|pr[oó]pria)\s+vida)"
@@ -99,7 +99,7 @@ async def executar_resenha_dirigida_035(mensagem, pool, pergunta):
         return True
     if marcar:
         _ultimos_pings_035[chave] = agora
-    if "tomar no cu" in recado or "se foder" in recado:
+    if "tomar no cu" in recado or "se foder" in recado or "se fuder" in recado:
         frase = "vai tomar no cu e cuidar da tua vida, porra. Kkkkk"
     else:
         frase = "vai cuidar da tua vida, porra. Kkkkk"
