@@ -1,0 +1,19 @@
+name: PATCH 027 - Validar Assistente
+on:
+  pull_request:
+    paths:
+      - 'vdr442_assistente.py'
+      - 'vdr442_ia_acoes.py'
+      - 'tests/test_patch027_ia.py'
+      - '.github/workflows/patch027-ia.yml'
+  workflow_dispatch:
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validar sintaxe e intenções
+        run: python -m unittest discover -s tests -p 'test_patch027_ia.py' -v
