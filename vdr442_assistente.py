@@ -23,19 +23,36 @@ _trava_442 = asyncio.Lock()
 _tempos_442 = defaultdict(float)
 _tabelas_442 = False
 
+TITULO_ANUNCIO_442 = "👑 SISTEMA DE INTELIGÊNCIA ATIVADO"
+CHAVE_ANUNCIO_442 = "anuncio_oficial_442_v2"
+
 ANUNCIO_442 = (
-    "👑 **O 442 CHEGOU! — INTELIGÊNCIA DO VIDA RASA**\n\n"
-    "Salve, família! Eu sou o **442**, a inteligência artificial oficial "
-    "do servidor. Posso tirar dúvidas, explicar os sistemas e trocar uma ideia "
-    "com vocês.\n\n"
-    "💬 **Para falar comigo, escreva:** 442, me ajuda com minha meta? "
-    "Ou mencione o bot Vida Rasa 442 com sua pergunta.\n\n"
-    "🔐 Não faço alterações de metas, dívidas, pagamentos ou permissões por chat. "
-    "Informações pessoais só são mostradas na sua sala privada.\n"
-    "🧠 Guardo as mensagens enviadas diretamente a mim por no máximo 24 horas "
-    "para manter o contexto da conversa.\n\n"
-    "**442 online. Só chamar!**"
+    "Saudações, membros da **Vida Rasa 442**.\n\n"
+    "Meu nome é **442**. Sou a inteligência artificial integrada "
+    "aos sistemas da organização.\n\n"
+    "Estou aqui para ajudar vocês com dúvidas, consultas, procedimentos "
+    "e informações do servidor.\n\n"
+    "**Não precisa decorar comandos. Basta conversar comigo!**\n\n"
+    "**💬 Exemplos:**\n"
+    "• \"442, como funciona a meta semanal?\"\n"
+    "• \"442, quanto já depositei?\"\n"
+    "• \"442, como faço um pedido?\"\n"
+    "• \"442, quais são minhas pendências?\"\n\n"
+    "Você também pode me chamar mencionando o bot: **@Vida Rasa 442**.\n\n"
+    "**🟢 Sistema online. À disposição da organização.**"
 )
+
+
+def embed_anuncio_442(bot):
+    embed = discord.Embed(
+        title=TITULO_ANUNCIO_442,
+        description=ANUNCIO_442,
+        color=discord.Color.gold()
+    )
+    embed.set_footer(text="👑 Vida Rasa 442 • Inteligência Artificial Oficial")
+    if bot.user:
+        embed.set_thumbnail(url=bot.user.display_avatar.url)
+    return embed
 
 
 def _ativacao_442(mensagem, usuario_bot):
@@ -99,46 +116,72 @@ async def _tabelas_assistente_442(pool):
 
 
 async def preparar_assistente_442(bot, pool, guild_id):
-    """Publica uma apresentação global uma única vez; reinícios não repetem anúncio."""
+    """Apresenta a IA a todos os membros atuais, apenas uma vez, com aviso geral."""
     if not IA_ATIVA or not pool or not bot.user:
         return
+
     try:
         await _tabelas_assistente_442(pool)
         guild = bot.get_guild(guild_id)
         canal = guild.get_channel(IA_CANAL) if guild else None
         if not isinstance(canal, discord.TextChannel):
-            log.warning("442: canal de anúncio ausente %s", IA_CANAL)
+            log.warning("442: canal de anúncio não encontrado: %s", IA_CANAL)
             return
-        perms = canal.permissions_for(guild.me)
-        if not (perms.view_channel and perms.send_messages and perms.read_message_history):
-            log.warning("442: permissões insuficientes para anúncio")
+
+        permissoes = canal.permissions_for(guild.me)
+        if not (permissoes.view_channel and permissoes.send_messages
+                and permissoes.embed_links and permissoes.read_message_history):
+            log.warning("442: faltam permissões de mensagens, embeds ou histórico em %s", IA_CANAL)
             return
+
+        # A transação trava a publicação entre instâncias e impede repetição em deploy.
         async with pool.acquire() as conn:
-            publicado = await conn.fetchval(
-                "SELECT valor FROM vdr442_ia_estado WHERE chave='anuncio_v1'"
-            )
-        if publicado:
-            return
-        # Recuperação após falha entre enviar anúncio e gravar marcação.
-        encontrado = None
-        async for item in canal.history(limit=100):
-            if item.author.id == bot.user.id and "O 442 CHEGOU!" in item.content:
-                encontrado = item.id
-                break
-        if encontrado is None:
-            envio = await canal.send(
-                ANUNCIO_442, allowed_mentions=discord.AllowedMentions.none()
-            )
-            encontrado = envio.id
-        async with pool.acquire() as conn:
-            await conn.execute("""
-                INSERT INTO vdr442_ia_estado(chave,valor)
-                VALUES ('anuncio_v1',$1)
-                ON CONFLICT(chave) DO NOTHING
-            """, str(encontrado))
-        log.info("442: anúncio registrado com ID %s", encontrado)
+            async with conn.transaction():
+                await conn.execute("SELECT pg_advisory_xact_lock($1)", 44220261205)
+                existente = await conn.fetchval(
+                    "SELECT valor FROM vdr442_ia_estado WHERE chave=$1",
+                    CHAVE_ANUNCIO_442
+                )
+                if existente:
+                    return
+
+                # Recuperação: Discord pode ter recebido o anúncio antes de uma queda do banco.
+                encontrado = None
+                async for mensagem in canal.history(limit=200):
+                    if mensagem.author.id != bot.user.id:
+                        continue
+                    if any(embed.title == TITULO_ANUNCIO_442 for embed in mensagem.embeds):
+                        encontrado = mensagem.id
+                        break
+
+                if encontrado is None:
+                    if not permissoes.mention_everyone:
+                        log.warning(
+                            "442: sem permissão de mencionar @everyone; "
+                            "anúncio oficial publicado sem notificação geral."
+                        )
+                    conteudo = "@everyone" if permissoes.mention_everyone else None
+                    enviado = await canal.send(
+                        content=conteudo,
+                        embed=embed_anuncio_442(bot),
+                        allowed_mentions=discord.AllowedMentions(
+                            everyone=bool(permissoes.mention_everyone),
+                            users=False,
+                            roles=False
+                        )
+                    )
+                    encontrado = enviado.id
+
+                await conn.execute(
+                    "INSERT INTO vdr442_ia_estado(chave, valor) VALUES ($1,$2) "
+                    "ON CONFLICT(chave) DO NOTHING",
+                    CHAVE_ANUNCIO_442, str(encontrado)
+                )
+
+        log.info("442: comunicado oficial para membros atuais registrado: %s", encontrado)
     except Exception:
-        log.exception("442: falha isolada na apresentação")
+        # Uma falha da apresentação não interrompe os demais sistemas do bot.
+        log.exception("442: falha isolada ao divulgar assistente aos membros atuais")
 
 
 async def apresentar_membro_442(membro, pool):
