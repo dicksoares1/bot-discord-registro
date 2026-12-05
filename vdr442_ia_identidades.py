@@ -225,3 +225,25 @@ async def executar_mencao_442(mensagem, pool, pergunta):
         mention_author=False
     )
     return True
+
+
+def registrar_observadores_identidade_442(bot, pool, guild_id):
+    """Um registro de listeners por instância; acompanha mudanças sem polling."""
+    if getattr(bot, "_vdr_identidades_listener_031", False):
+        return
+    async def _membro_alterado_442(before, after):
+        if after.guild.id != guild_id:
+            return
+        if (before.nick != after.nick or before.name != after.name
+                or before.global_name != after.global_name):
+            # Guarda nome antigo sob o mesmo Discord ID antes de atualizar.
+            await atualizar_identidade_442(pool, before)
+            await atualizar_identidade_442(pool, after)
+
+    async def _membro_entrou_442(member):
+        if member.guild.id == guild_id:
+            await atualizar_identidade_442(pool, member)
+
+    bot.add_listener(_membro_alterado_442, "on_member_update")
+    bot.add_listener(_membro_entrou_442, "on_member_join")
+    bot._vdr_identidades_listener_031 = True
