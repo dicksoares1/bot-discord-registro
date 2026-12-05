@@ -242,7 +242,7 @@ class ConfirmacaoExcluirCanal442(discord.ui.View):
                     )
                     if confirmado_ausente:
                         try:
-                            await guild.fetch_channel(self.canal_id)
+                            await self.bot.fetch_channel(self.canal_id)
                         except discord.NotFound:
                             excluido = True
                         except (discord.HTTPException, discord.Forbidden):
