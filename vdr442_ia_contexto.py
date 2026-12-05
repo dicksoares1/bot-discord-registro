@@ -164,6 +164,134 @@ async def consultar_membro_discord_442(mensagem, pergunta):
     )
 
 
+
+# ───────────────────────────────────────────────────────────────────────────────
+# PATCH 029-B — PERFIL DE ATUAÇÃO COM PROVAS NO POSTGRESQL
+# Só exibe atividades operacionais agregadas, nunca valores financeiros,
+# dívidas, dados pessoais, detalhes de auditoria ou registros privados.
+# ───────────────────────────────────────────────────────────────────────────────
+async def perfil_atuacao_442(pool, membro):
+    """Resumo factual das atividades por Discord ID, sem alegações sem registro."""
+    if pool is None:
+        return (
+            "Os registros internos não estão disponíveis agora; "
+            "só consigo confirmar os cargos atuais no Discord."
+        )
+    uid = str(membro.id)
+    fontes = (
+        ("vendas", """
+            SELECT COUNT(*) FROM vendas
+            WHERE user_id=$1 AND COALESCE(cancelado,FALSE)=FALSE
+        """, "vendas cadastradas"),
+        ("producao", """
+            SELECT COUNT(*) FROM producoes_finalizadas
+            WHERE user_id=$1 AND data >= NOW() - INTERVAL '90 days'
+        """, "produções de cápsulas concluídas nos últimos 90 dias"),
+        ("municao", """
+            SELECT COUNT(*) FROM producao_municao
+            WHERE produzido_por=$1 AND data >= NOW() - INTERVAL '90 days'
+        """, "registros de produção de munição nos últimos 90 dias"),
+        ("compras", """
+            SELECT COUNT(*) FROM compras
+            WHERE comprado_por=$1 AND data >= NOW() - INTERVAL '90 days'
+        """, "compras registradas nos últimos 90 dias"),
+        ("insumos", """
+            SELECT COUNT(*) FROM entrada_insumos
+            WHERE registrado_por=$1 AND data >= NOW() - INTERVAL '90 days'
+        """, "registros de entrada de insumos nos últimos 90 dias"),
+        ("bau", """
+            SELECT COUNT(*) FROM bau_movimentacoes
+            WHERE membro=$1 AND data >= NOW() - INTERVAL '90 days'
+        """, "movimentações de baú nos últimos 90 dias"),
+    )
+    atividades = []
+    indisponiveis = 0
+    for setor, consulta, descricao in fontes:
+        try:
+            async with pool.acquire() as conn:
+                quantidade = await asyncio.wait_for(
+                    conn.fetchval(consulta, uid), timeout=3.0
+                )
+            if quantidade is not None and int(quantidade) > 0:
+                atividades.append(f"{descricao}: {int(quantidade)}")
+        except Exception:
+            # Um módulo desatualizado não impede a leitura dos outros módulos.
+            indisponiveis += 1
+    if not atividades:
+        if indisponiveis == len(fontes):
+            return "Não consegui consultar os históricos de atividade neste momento."
+        return (
+            "Não encontrei atividades vinculadas ao Discord ID desse membro "
+            "nas fontes consultadas. Isso não significa que ele não ajuda; "
+            "parte dos registros pode ter sido salva por nome ou passaporte."
+        )
+    return (
+        "ATIVIDADES COMPROVADAS NOS REGISTROS INTERNOS (consulta somente-leitura): "
+        + "; ".join(atividades)
+        + ". São registros de atividade, não uma prova de que exerce "
+          "responsabilidade fixa em todas essas áreas."
+        + (
+            f" ({indisponiveis} fonte(s) indisponíveis nesta consulta.)"
+            if indisponiveis else ""
+        )
+    )
+
+
+async def consultar_perfil_membro_442(mensagem, pergunta, pool):
+    """Consulta cargos atuais no Discord e atividade agregada da pessoa identificada."""
+    alvo = _alvo_consulta_442(pergunta)
+    if alvo is None:
+        return False, ""
+    guild = mensagem.guild
+    if guild is None:
+        return True, "Não consegui localizar o servidor."
+    if not mensagem.channel.permissions_for(mensagem.author).view_channel:
+        return True, "Não tenho como consultar esse canal."
+    tipo, valor = alvo
+    encontrados = _buscar_membro_cache_442(guild, tipo, valor)
+    if not encontrados and tipo == "id":
+        try:
+            encontrado = await guild.fetch_member(int(valor))
+            encontrados = [encontrado] if encontrado else []
+        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+            pass
+    if not encontrados and tipo == "nome":
+        try:
+            candidatos = await guild.query_members(query=valor[:32], limit=30)
+            encontrados = [
+                m for m in candidatos
+                if _normalizar_442(valor) in " ".join(_identidade_member_442(m))
+            ][:8]
+        except (discord.HTTPException, discord.ClientException, AttributeError):
+            pass
+    if not encontrados:
+        return True, (
+            f"Não achei {discord.utils.escape_markdown(valor)} no Discord, cria. "
+            "Manda o @ ou ID da pessoa que eu procuro certinho."
+        )
+    if len(encontrados) != 1:
+        nomes = ", ".join(
+            discord.utils.escape_markdown(m.display_name) for m in encontrados[:5]
+        )
+        return True, f"Encontrei mais de um com esse nome: {nomes}. Qual é? Manda o @."
+    membro = encontrados[0]
+    dados = _resumo_membro_442(membro, mensagem.channel)
+    cargos = ", ".join(discord.utils.escape_markdown(c) for c in dados["cargos"])
+    atividades = await perfil_atuacao_442(pool, membro)
+    return True, (
+        "CONSULTA FATUAL — MEMBRO DO SERVIDOR\n"
+        f"Apelido RP: {dados['nome']}\n"
+        f"Usuário Discord: {dados['usuario']}\n"
+        f"Discord ID: {dados['id']}\n"
+        f"Cargos atuais: {cargos or 'sem outros cargos visíveis'}\n"
+        f"{atividades}\n"
+        "Responda à pessoa com linguagem natural de favela/RP, em 1 a 4 frases. "
+        "Diga que ele é 02/03 somente se isso estiver explícito em um cargo atual. "
+        "Não invente funções, atividades, amizades, apelidos antigos ou hierarquia. "
+        "Não exponha valores de vendas, dívidas nem detalhes financeiros."
+    )
+
+
 def _chave_sessao_442(mensagem):
     return (mensagem.guild.id, mensagem.channel.id, mensagem.author.id)
 
