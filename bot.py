@@ -2428,6 +2428,68 @@ def vdr_next_embed(*args, **kwargs):
     return embed
 
 
+
+# ────────────────────────────────────────────────────────────────────────────────
+# PATCH 026 — PADRÃO C: 26 PAINÉIS (EXCLUI EMBEDS INDIVIDUAIS DOS MEMBROS)
+# ────────────────────────────────────────────────────────────────────────────────
+PAINEIS_MODELO_C = {
+    "painel_orientacao": ("RECEPÇÃO", "Orientações de entrada e AL.", "Escolha a opção correspondente ao seu AL."),
+    "painel_registro_indicacao": ("INDICAÇÕES", "Cadastro de indicações.", "Registre os dados e aguarde aprovação."),
+    "painel_registro": ("RECRUTAMENTO", "Cadastro oficial de membros.", "Informe seus dados RP e aguarde a gerência."),
+    "painel_avisos": ("AVISOS", "Comunicados oficiais.", "Escolha o destino e preencha o aviso."),
+    "painel_doacoes": ("DOAÇÕES", "Doações voluntárias.", "Use o botão para registrar a doação."),
+    "painel_relatorio_financeiro": ("FINANCEIRO", "Consultas de movimentações financeiras.", "Escolha a opção de relatório."),
+    "painel_registrar_compra": ("COMPRAS", "Lançamentos de compras.", "Registre os dados solicitados."),
+    "painel_ausencia": ("AUSÊNCIAS", "Afastamentos temporários.", "Registre ou remova uma ausência."),
+    "painel_lavagem": ("LAVAGEM", "Solicitações, taxas e relatórios.", "Escolha a operação autorizada."),
+    "painel_lives": ("LIVES", "Cadastro e divulgação de transmissões.", "Use cadastro automático ou publicação manual."),
+    "painel_bau": ("BAÚ", "Estoque de materiais.", "Registre entradas e saídas."),
+    "painel_acoes": ("AÇÕES", "Registro de operações.", "Escolha o tipo de ação."),
+    "central_transferencias_v840": ("TRANSFERÊNCIAS", "Repasses e comprovantes.", "Consulte ou registre a transferência."),
+    "painel_vendas": ("VENDAS", "Pedidos, entregas e comissões.", "Escolha uma ação de vendas."),
+    "painel_gerenciamento_producao": ("PRODUÇÃO", "Materiais, galpões e estoque.", "Selecione a operação de produção."),
+    "painel_fabricacao": ("FABRICAÇÃO", "Fabricação de insumos e munições.", "Escolha a tarefa de fabricação."),
+    "painel_caixa": ("CAIXA", "Movimentações e histórico financeiro.", "Selecione uma movimentação."),
+    "painel_emprestimos": ("EMPRÉSTIMOS", "Valores a pagar e receber.", "Registre ou consulte empréstimos."),
+    "painel_solicitar_sala": ("SALAS", "Salas individuais dos integrantes.", "Solicite a sala do membro."),
+    "painel_relatorio_metas": ("METAS", "Regras e resultados semanais.", "Use os controles de metas; V2 preservados."),
+    "painel_blindados": ("BLINDADOS", "Cadastro e controle de veículos.", "Selecione uma operação."),
+    "painel_grupos": ("GRUPOS", "Cadastro e consulta de grupos.", "Cadastre ou consulte um grupo."),
+    "painel_mensagens": ("MENSAGENS", "Gerador de textos operacionais.", "Selecione o texto desejado."),
+    "painel_auditoria": ("AUDITORIA", "Histórico de atividades.", "Consulte registros e estatísticas."),
+    "next_royal_central_administrativa": ("ADMINISTRAÇÃO", "Gestão e manutenção dos sistemas.", "Selecione um controle autorizado."),
+    "painel_advertencias": ("DISCIPLINA", "Advertências e registros disciplinares.", "Registre ou consulte uma advertência."),
+}
+def aplicar_modelo_c_painel(embed, nome):
+    """Padroniza identidade e orientação, sem mudar callbacks, campos legados ou IDs."""
+    if not isinstance(embed, discord.Embed):
+        return embed
+    dados = PAINEIS_MODELO_C.get(str(nome))
+    if not dados:
+        return embed
+    setor, finalidade, instrucoes = dados
+    avatar = bot.user.display_avatar.url if bot.user else None
+    embed.colour = VDRNext.ROYAL
+    embed.set_author(name=f"👑 VIDA RASA 442  •  {setor}", icon_url=avatar)
+    rodape = (embed.footer.text or "") if embed.footer else ""
+    total = len(embed.title or "") + len(embed.description or "") + len(rodape)
+    total += len(embed.author.name or "")
+    total += sum(len(c.name or "") + len(c.value or "") for c in embed.fields)
+    for titulo, conteudo in (("📌 FINALIDADE", finalidade), ("🧭 COMO UTILIZAR", instrucoes)):
+        if len(embed.fields) < 25 and total + len(titulo) + len(conteudo) <= 5800:
+            if not any(c.name == titulo for c in embed.fields):
+                embed.add_field(name=titulo, value=conteudo, inline=False)
+                total += len(titulo) + len(conteudo)
+    if rodape and "VDR 442" in rodape:
+        embed.set_footer(text=rodape.replace("VDR 442", "VIDA RASA 442"),
+                         icon_url=embed.footer.icon_url or None)
+    elif not rodape:
+        embed.set_footer(text="VIDA RASA 442  •  SISTEMA OFICIAL", icon_url=avatar)
+    return embed
+# ────────────────────────────────────────────────────────────────────────────────
+# FIM DO PATCH 026
+# ────────────────────────────────────────────────────────────────────────────────
+
 def vdr_next_painel(embed, sistema, cor=None):
     """Finalização visual de painéis persistentes. Não modifica campos de dados.
 
@@ -2436,6 +2498,8 @@ def vdr_next_painel(embed, sistema, cor=None):
     """
     if not isinstance(embed, discord.Embed):
         return embed
+    if str(sistema) in PAINEIS_MODELO_C:
+        return aplicar_modelo_c_painel(embed, sistema)
     if cor is None:
         cor = VDRNext.cor(sistema)
     embed.colour = cor
@@ -3929,6 +3993,7 @@ async def enviar_painel_relatorio_financeiro():
                     await msg.delete()
                 except:
                     pass
+        embed = aplicar_modelo_c_painel(embed, "painel_relatorio_financeiro")
         await canal.send(embed=embed, view=view)
     except Exception as e:
         logger.error(f"❌ Erro ao enviar painel de relatório financeiro: {e}")
@@ -4734,6 +4799,7 @@ async def enviar_painel_registrar_compra():
                     await asyncio.sleep(0.3)
                 except: 
                     pass
+        embed = aplicar_modelo_c_painel(embed, "painel_registrar_compra")
         await canal.send(embed=embed, view=view)
         logger.info("✅ Painel de Lançamentos recriado com sucesso!")
     except Exception as e:
@@ -6950,6 +7016,7 @@ async def enviar_painel_lives():
                     await msg.delete()
                 except Exception:
                     pass
+        embed = aplicar_modelo_c_painel(embed, "painel_lives")
         await canal.send(embed=embed, view=PainelLivesUnicoView())
     except Exception as erro:
         logger.error('❌ Erro ao enviar painel de lives: %s', erro)
@@ -8064,6 +8131,7 @@ class BauUnificadoView(discord.ui.View):
 # FUNÇÃO: enviar_ou_atualizar_painel_bau
 # ────────────────────────────────────────────────────────────────────────────────
 async def enviar_ou_atualizar_painel_bau(nome, canal_id, embed, view):
+    embed = aplicar_modelo_c_painel(embed, "painel_bau")
     embed = vdr_next_painel(embed, nome, VDRNext.AZUL)
     canal = bot.get_channel(canal_id)
     if not canal:
@@ -17030,6 +17098,7 @@ async def enviar_painel_gerenciamento_producao():
                     await msg.delete()
                 except:
                     pass
+        embed = aplicar_modelo_c_painel(embed, "painel_gerenciamento_producao")
         await canal.send(embed=embed, view=view)
     except Exception as e:
         logger.error(f"❌ Erro ao enviar painel de gerenciamento: {e}")
@@ -17784,6 +17853,7 @@ async def enviar_painel_fabricacao():
                         await msg.delete()
                     except:
                         pass
+        embed = aplicar_modelo_c_painel(embed, "painel_fabricacao")
         await canal.send(embed=embed, view=view)
     except Exception as e:
         logger.error(f"❌ Erro ao enviar painel de fabricação: {e}")
@@ -28135,6 +28205,7 @@ async def enviar_painel_grupos():
         embed.set_footer(text=f"🛡 Vida Rasa 442 • Sistema de Grupos", icon_url=bot.user.display_avatar.url if bot.user else None)
 
         view = PainelGruposView(grupos)
+        embed = aplicar_modelo_c_painel(embed, "painel_grupos")
         await canal.send(embed=embed, view=view)
     except Exception as e:
         logger.error(f"❌ ERRO AO ENVIAR PAINEL: {e}")
@@ -29422,6 +29493,7 @@ async def enviar_painel_mensagens():
                     await msg.edit(embed=embed, view=view)
                     return
                 except: pass
+        embed = aplicar_modelo_c_painel(embed, "painel_mensagens")
         await canal.send(embed=embed, view=view)
     except Exception as e:
         logger.error(f"❌ Erro ao enviar painel de mensagens: {e}")
