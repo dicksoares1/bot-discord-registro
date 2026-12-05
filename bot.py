@@ -57,6 +57,7 @@ import qrcode
 import unicodedata
 import difflib
 from discord.ext import commands, tasks
+from vdr442_assistente import (preparar_assistente_442, apresentar_membro_442, responder_assistente_442)
 from discord.utils import escape_markdown
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -29513,6 +29514,14 @@ async def on_member_join(member):
     except Exception as e:
         logger.error(f"❌ Erro no sistema XISpy on_member_join: {e}")
 
+    # ASSISTENTE 442 — apresentação única de novos membros, sem DM.
+    try:
+        pool_442 = await get_pool()
+        if pool_442:
+            await apresentar_membro_442(member, pool_442)
+    except Exception:
+        logger.exception('442: falha isolada nas boas-vindas da IA')
+
 # ────────────────────────────────────────────────────────────────────────────────
 # EVENTO: on_member_remove
 # ────────────────────────────────────────────────────────────────────────────────
@@ -37664,6 +37673,12 @@ async def on_ready():
     # Falhas não impedem nenhum sistema existente de iniciar.
     await next_royal_inicializacao()
 
+    # ASSISTENTE 442 — banco e anúncio global único, sem alterar os painéis existentes.
+    try:
+        await preparar_assistente_442(bot, db_pool, GUILD_ID)
+    except Exception:
+        logger.exception('442: falha isolada na inicialização do assistente')
+
     # ────────────────────────────────────────────────────────────────────────────
     # FINALIZAÇÃO DA INICIALIZAÇÃO
     # ────────────────────────────────────────────────────────────────────────────
@@ -37775,6 +37790,15 @@ async def on_message(message: discord.Message):
         logger.error(f"❌ Erro ao registrar atividade mensagem: {e}")
 
     await bot.process_commands(message)
+
+    # ASSISTENTE 442 — invocação por nome ou menção após as rotinas existentes.
+    # Nenhuma falha da IA pode impedir lavagem, OCR, comprovantes ou comandos.
+    try:
+        await responder_assistente_442(
+            message, bot, get_db(), metas_cache, GUILD_ID, http_session, GROQ_API_KEY
+        )
+    except Exception:
+        logger.exception('442: erro isolado no atendimento por IA')
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: shutdown
 # ────────────────────────────────────────────────────────────────────────────────
