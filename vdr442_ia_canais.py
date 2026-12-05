@@ -137,76 +137,152 @@ class ConfirmacaoExcluirCanal442(discord.ui.View):
             return False
         return True
 
+    async def _notificar_resultado_034(self, guild, texto, sucesso):
+        """Notificação FORA do canal excluído; nunca altera estado da operação."""
+        canal = guild.get_channel(CANAL_GERENCIA_442) if guild else None
+        if canal is not None:
+            try:
+                await canal.send(
+                    texto, allowed_mentions=discord.AllowedMentions.none()
+                )
+                return True
+            except (discord.HTTPException, discord.Forbidden):
+                log.exception(
+                    "PATCH 034: falha enviando resultado para gerência; operação=%s",
+                    self.operacao_id
+                )
+        usuario = self.bot.get_user(self.owner_id)
+        if usuario is None:
+            try:
+                usuario = await self.bot.fetch_user(self.owner_id)
+            except (discord.HTTPException, discord.Forbidden):
+                usuario = None
+        if usuario:
+            try:
+                await usuario.send(
+                    texto, allowed_mentions=discord.AllowedMentions.none()
+                )
+                return True
+            except (discord.HTTPException, discord.Forbidden):
+                log.warning(
+                    "PATCH 034: DM indisponível; operação=%s", self.operacao_id
+                )
+        log.warning(
+            "PATCH 034: notificação não entregue, sucesso=%s, operação=%s: %s",
+            sucesso, self.operacao_id, texto[:350]
+        )
+        return False
+
     @discord.ui.button(label="Excluir este canal", style=discord.ButtonStyle.danger,
                        emoji="🗑️")
     async def excluir(self, interaction, button):
+        # A interação é reconhecida no canal original enquanto ele existe.
+        # Após excluir, nunca enviar followup usando a mensagem que sumiu.
         await interaction.response.defer(ephemeral=True, thinking=True)
         async with self.trava:
             if self.executado:
-                await interaction.followup.send("Essa operação já foi processada.", ephemeral=True)
+                try:
+                    await interaction.followup.send(
+                        "Essa operação já foi processada.", ephemeral=True
+                    )
+                except discord.HTTPException:
+                    log.info("PATCH 034: confirmação duplicada sem mensagem ativa")
                 return
             self.executado = True
             guild = self.bot.get_guild(self.guild_id)
             canal = guild.get_channel(self.canal_id) if guild else None
+            excluido = False
+            snapshot = None
+            alvo_id = self.owner_id
             try:
                 if (canal is None or canal.name != self.nome_canal
                         or not _canal_exclusao_permitido_442(canal)):
-                    await interaction.followup.send(
-                        "A sala mudou, sumiu ou é protegida. Não excluí nada.",
-                        ephemeral=True
+                    raise ValueError(
+                        "A sala mudou, sumiu ou é protegida. Nada foi excluído."
                     )
-                    return
                 if (guild.me is None or
                         not canal.permissions_for(guild.me).manage_channels):
-                    await interaction.followup.send(
-                        "O bot não possui Gerenciar Canais nessa sala.",
-                        ephemeral=True
+                    raise PermissionError(
+                        "O bot não possui Gerenciar Canais nessa sala."
                     )
-                    return
                 meta = await buscar_meta_canal_442(self.pool, canal.id)
                 if (str(meta["user_id"]) if meta else None) != self.meta_user_id:
-                    await interaction.followup.send(
-                        "O vínculo da sala de metas mudou desde o pedido. "
-                        "Nada foi excluído; faça a solicitação novamente.",
-                        ephemeral=True
+                    raise ValueError(
+                        "O vínculo de metas mudou. Nada foi excluído; faça o pedido novamente."
                     )
-                    return
                 snapshot = {
-                    "canal": canal.id, "nome": canal.name,
+                    "canal": canal.id,
+                    "nome": canal.name,
                     "categoria_id": canal.category_id,
                     "meta": dict(meta) if meta else None
                 }
                 alvo_id = int(meta["user_id"]) if meta else self.owner_id
+                # Esta gravação DEVE acontecer antes da exclusão real.
                 await _registrar_admin_442(
                     self.pool, self.operacao_id, guild.id, alvo_id,
                     "excluir_canal_atual", "iniciada",
-                    "Confirmação exclusiva; snapshot antes da exclusão",
+                    "Confirmada pelo proprietário; snapshot antes da exclusão",
                     canal.id, snapshot
                 )
                 await canal.delete(
-                    reason=f"Vida Rasa 442: ordem do proprietário {self.owner_id}; "
+                    reason=f"Vida Rasa 442: proprietário {self.owner_id}; "
                            f"auditoria {self.operacao_id}"
                 )
-                try:
-                    await _registrar_admin_442(
-                        self.pool, self.operacao_id, guild.id, alvo_id,
-                        "excluir_canal_atual", "concluída",
-                        "Canal excluído", self.canal_id, snapshot
+                excluido = True
+            except Exception as erro:
+                log.exception(
+                    "PATCH 034: erro operacional, excluido=%s operacao=%s",
+                    excluido, self.operacao_id
+                )
+                if not excluido:
+                    # Em erro HTTP a confirmação do Discord pode ser incerta;
+                    # consultar o estado atual antes de afirmar que nada ocorreu.
+                    confirmado_ausente = bool(
+                        guild and guild.get_channel(self.canal_id) is None
                     )
-                except Exception:
-                    log.exception("PATCH 033: canal excluído; auditoria final falhou")
-                await interaction.followup.send(
-                    f"✅ Canal #{self.nome_canal} excluído, cria. "
-                    f"Auditoria: {self.operacao_id}", ephemeral=True
-                )
-            except Exception:
-                log.exception("PATCH 033: falha na exclusão do canal atual")
-                await interaction.followup.send(
-                    "⚠️ Não consegui concluir. Confira os logs antes de repetir.",
-                    ephemeral=True
-                )
+                    if confirmado_ausente:
+                        try:
+                            await guild.fetch_channel(self.canal_id)
+                        except discord.NotFound:
+                            excluido = True
+                        except (discord.HTTPException, discord.Forbidden):
+                            pass
+                if not excluido:
+                    texto = (
+                        f"⚠️ Operação de exclusão não confirmada: #{self.nome_canal} "
+                        f"({self.canal_id}). Motivo: {type(erro).__name__}. "
+                        f"Auditoria: {self.operacao_id}. Verifique o Discord antes "
+                        "de repetir a solicitação."
+                    )
+                    # O canal ainda pode existir, mas a notificação não pode
+                    # disparar outra exceção no fluxo operacional.
+                    await self._notificar_resultado_034(guild, texto, False)
+                    self.stop()
+                    return
             finally:
                 self.stop()
+
+            # A sala foi excluída: nunca executar exclusão novamente por
+            # falha de auditoria final ou falha de notificação.
+            try:
+                await _registrar_admin_442(
+                    self.pool, self.operacao_id, guild.id, alvo_id,
+                    "excluir_canal_atual", "concluída",
+                    f"Canal {self.canal_id} excluído; aguardando aviso na gerência",
+                    self.canal_id, snapshot
+                )
+            except Exception:
+                log.exception(
+                    "PATCH 034: exclusão concluída; erro na auditoria final %s",
+                    self.operacao_id
+                )
+
+            texto = (
+                f"✅ Vida Rasa 442: canal **#{self.nome_canal}** "
+                f"(`{self.canal_id}`) excluído por ordem do proprietário "
+                f"<@{self.owner_id}>. Auditoria: `{self.operacao_id}`."
+            )
+            await self._notificar_resultado_034(guild, texto, True)
 
     @discord.ui.button(label="Cancelar", style=discord.ButtonStyle.secondary,
                        emoji="❌")
