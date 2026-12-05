@@ -12,6 +12,7 @@ from collections import defaultdict
 
 import aiohttp
 import discord
+from vdr442_ia_admin import receber_ordem_proprietario_442
 from vdr442_ia_acoes import (
     intencao_limpeza_442, solicitar_limpeza_442,
     classificar_preferencia_442, consultar_preferencia_442,
@@ -304,6 +305,14 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
         await mensagem.reply("👑 Manda uma pergunta mais curta, chefe!",
                             allowed_mentions=discord.AllowedMentions.none())
         return True
+    # PATCH 028 — comandos administrativos têm roteamento determinístico.
+    # O user.id é verificado no módulo de administração e novamente ao confirmar.
+    # Outras mensagens continuam no assistente normal sem novas permissões.
+    if await receber_ordem_proprietario_442(
+        mensagem, bot, pool, pergunta
+    ):
+        return True
+
     chave=(guild_id,mensagem.author.id)
     agora=time.monotonic()
     if agora-_tempos_442[chave] < IA_COOLDOWN:
