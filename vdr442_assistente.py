@@ -75,14 +75,15 @@ async def _tabelas_assistente_442(pool):
             await conn.execute("""
                 CREATE TABLE IF NOT EXISTS vdr442_ia_memoria (
                   id BIGSERIAL PRIMARY KEY, guild_id BIGINT NOT NULL,
-                  user_id BIGINT NOT NULL, papel TEXT NOT NULL,
+                  user_id BIGINT NOT NULL, channel_id BIGINT NOT NULL DEFAULT 0, papel TEXT NOT NULL,
                   conteudo TEXT NOT NULL,
                   criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 )
             """)
+            await conn.execute("ALTER TABLE vdr442_ia_memoria ADD COLUMN IF NOT EXISTS channel_id BIGINT NOT NULL DEFAULT 0")
             await conn.execute("""
                 CREATE INDEX IF NOT EXISTS vdr442_ia_memoria_usuario
-                ON vdr442_ia_memoria(guild_id, user_id, id DESC)
+                ON vdr442_ia_memoria(guild_id, user_id, channel_id, id DESC)
             """)
             await conn.execute("""
                 CREATE TABLE IF NOT EXISTS vdr442_ia_boas_vindas (
@@ -171,32 +172,32 @@ async def apresentar_membro_442(membro, pool):
         log.exception("442: falha ao apresentar membro %s", membro.id)
 
 
-async def _historico_442(pool, guild_id, user_id):
+async def _historico_442(pool, guild_id, user_id, channel_id):
     if not pool:
         return []
     async with pool.acquire() as conn:
         linhas = await conn.fetch("""
             SELECT papel, conteudo FROM (
                 SELECT id,papel,conteudo FROM vdr442_ia_memoria
-                WHERE guild_id=$1 AND user_id=$2
+                WHERE guild_id=$1 AND user_id=$2 AND channel_id=$3
                   AND criado_em > NOW() - interval '24 hours'
                 ORDER BY id DESC LIMIT 8
             ) ultimas ORDER BY id
-        """, guild_id, user_id)
+        """, guild_id, user_id, channel_id)
     return [{"role": x["papel"], "content": x["conteudo"]} for x in linhas]
 
 
-async def _guardar_442(pool, guild_id, user_id, pergunta, resposta):
+async def _guardar_442(pool, guild_id, user_id, channel_id, pergunta, resposta):
     if not pool:
         return
     async with pool.acquire() as conn:
         async with conn.transaction():
             await conn.executemany("""
-                INSERT INTO vdr442_ia_memoria(guild_id,user_id,papel,conteudo)
-                VALUES ($1,$2,$3,$4)
+                INSERT INTO vdr442_ia_memoria(guild_id,user_id,channel_id,papel,conteudo)
+                VALUES ($1,$2,$3,$4,$5)
             """, [
-                (guild_id,user_id,"user",pergunta[:1800]),
-                (guild_id,user_id,"assistant",resposta[:1900])
+                (guild_id,user_id,channel_id,"user",pergunta[:1800]),
+                (guild_id,user_id,channel_id,"assistant",resposta[:1900])
             ])
             await conn.execute(
                 "DELETE FROM vdr442_ia_memoria WHERE criado_em < NOW() - interval '24 hours'"
@@ -276,7 +277,7 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
         if pool:
             try:
                 await _tabelas_assistente_442(pool)
-                historico=await _historico_442(pool,guild_id,mensagem.author.id)
+                historico=await _historico_442(pool,guild_id,mensagem.author.id,mensagem.channel.id)
             except Exception:
                 log.exception("442: memória indisponível")
         contexto=_contexto_meta_442(mensagem,metas_cache)
@@ -315,7 +316,7 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
         )
         if pool:
             try:
-                await _guardar_442(pool,guild_id,mensagem.author.id,pergunta,resposta)
+                await _guardar_442(pool,guild_id,mensagem.author.id,mensagem.channel.id,pergunta,resposta)
             except Exception:
                 log.exception("442: memória não foi salva")
     except asyncio.TimeoutError:
