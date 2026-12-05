@@ -80,7 +80,7 @@ class TestesCerebro030(unittest.TestCase):
 
     def test_comparacao_contagens_fake(self):
         env = {
-            "datetime": datetime, "timedelta": timedelta,
+            "re": re, "datetime": datetime, "timedelta": timedelta,
             "timezone": timezone,
             "LIMITE_CONTEXTO_442": 3600,
             "formatar_contagens_cerebro_442": lambda d: str(d),
@@ -119,8 +119,8 @@ class TestesCerebro030(unittest.TestCase):
         self.assertIn("não invente", texto.lower())
         self.assertIn("somente leitura", texto.lower())
         self.assertIn("consultar_perfil_membro_442", texto)
-        self.assertIn("não explicam", texto.lower() if "não explicam" in texto.lower()
-                      else "não explicam")
+        self.assertIn("sem inventar", texto.lower())
+        self.assertIn("não permitem concluir", texto.lower())
 
 
 if __name__ == "__main__":
