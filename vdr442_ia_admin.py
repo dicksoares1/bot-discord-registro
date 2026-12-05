@@ -301,6 +301,14 @@ class ConfirmacaoAdministrativa442(discord.ui.View):
 
 async def receber_ordem_proprietario_442(mensagem, bot, pool, pergunta):
     """Retorna True se uma ordem administrativa foi tratada."""
+    # PATCH 033 — "exclui essa sala" é ordem sobre o CANAL ATUAL,
+    # sem exigir alvo de membro e sem passar pela Groq.
+    from vdr442_ia_canais import (
+        identificar_exclusao_atual_442, solicitar_exclusao_atual_442
+    )
+    if identificar_exclusao_atual_442(pergunta):
+        return await solicitar_exclusao_atual_442(mensagem, bot, pool)
+
     ordem = identificar_ordem_442(pergunta)
     if ordem is None:
         return False
