@@ -1,0 +1,20 @@
+name: PATCH 036 - Uma resposta por mensagem
+on:
+  pull_request:
+    paths:
+      - 'vdr442_ia_dedupe.py'
+      - 'vdr442_assistente.py'
+      - 'tests/test_patch036_dedupe.py'
+      - '.github/workflows/patch036-dedupe.yml'
+  workflow_dispatch:
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Teste unico de deduplicacao e integridade
+        run: python -m unittest discover -s tests -p 'test_patch036_dedupe.py' -v
