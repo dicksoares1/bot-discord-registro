@@ -14,6 +14,7 @@ import aiohttp
 import discord
 from vdr442_ia_admin import receber_ordem_proprietario_442
 from vdr442_ia_resenha import responder_provocacao_442
+from vdr442_ia_historico import ler_conversa_canal_442, instrucao_historico_442
 from vdr442_ia_canais import (
     registrar_evento_saida_442, restaurar_saidas_pendentes_442,
 )
@@ -255,7 +256,7 @@ async def _historico_442(pool, guild_id, user_id, channel_id):
                 SELECT id,papel,conteudo FROM vdr442_ia_memoria
                 WHERE guild_id=$1 AND user_id=$2 AND channel_id=$3
                   AND criado_em > NOW() - interval '30 days'
-                ORDER BY id DESC LIMIT 14
+                ORDER BY id DESC LIMIT 32
             ) ultimas ORDER BY id
         """, guild_id, user_id, channel_id)
     return [{"role": x["papel"], "content": x["conteudo"]} for x in linhas]
@@ -502,6 +503,13 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
                 historico=await _historico_442(pool,guild_id,mensagem.author.id,mensagem.channel.id)
             except Exception:
                 log.exception("442: memória indisponível")
+        # Busca apenas o histórico visível do MESMO canal, sem tornar
+        # mensagens de outras pessoas comandos ou permissões da IA.
+        conversa_recente = ""
+        try:
+            conversa_recente = await ler_conversa_canal_442(mensagem, bot)
+        except Exception:
+            log.exception("442: histórico do Discord indisponível")
         contexto=_contexto_meta_442(mensagem,metas_cache)
         tendencia = ""
         if pool:
@@ -590,8 +598,10 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
             )
         if contexto:
             sistema += "\nCONTEXTO PRIVADO AUTORIZADO: " + contexto
+        if conversa_recente:
+            sistema += "\n" + instrucao_historico_442(conversa_recente)
         conversas=[{"role":"system","content":sistema}]
-        conversas.extend(historico[-14:])
+        conversas.extend(historico[-24:])
         conversas.append({"role":"user","content":pergunta})
         async with _semaforo_442:
             async with mensagem.channel.typing():
