@@ -1,0 +1,19 @@
+name: PATCH 028 - Administração exclusiva IA
+on:
+  pull_request:
+    paths:
+      - 'vdr442_ia_admin.py'
+      - 'vdr442_assistente.py'
+      - 'tests/test_patch028_admin.py'
+      - '.github/workflows/patch028-admin.yml'
+  workflow_dispatch:
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compilar e validar roteamento
+        run: python -m unittest discover -s tests -p 'test_patch028_admin.py' -v
