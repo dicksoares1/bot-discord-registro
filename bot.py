@@ -29485,6 +29485,7 @@ async def enviar_painel_mensagens():
     )
     embed.set_footer(text=f"🛡 Vida Rasa 442 • Gerador de Mensagens", icon_url=bot.user.display_avatar.url if bot.user else None)
 
+    embed = aplicar_modelo_c_painel(embed, "painel_mensagens")
     view = MenuMensagensView()
     try:
         async for msg in canal.history(limit=20):
@@ -29493,7 +29494,6 @@ async def enviar_painel_mensagens():
                     await msg.edit(embed=embed, view=view)
                     return
                 except: pass
-        embed = aplicar_modelo_c_painel(embed, "painel_mensagens")
         await canal.send(embed=embed, view=view)
     except Exception as e:
         logger.error(f"❌ Erro ao enviar painel de mensagens: {e}")
