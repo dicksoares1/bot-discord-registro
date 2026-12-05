@@ -44,6 +44,18 @@ PADRAO_PAINEL_GERAL_442 = re.compile(
     r"situa[cç][aã]o)\b.{0,60}\b(?:fac[cç][aã]o|"
     r"vendas?|produ[cç][aã]o|compras?|estoque|geral)\b"
 )
+PADRAO_FINANCEIRO_GLOBAL_442 = re.compile(
+    r"(?i)\b(?:saldo|quanto|valor|situa[cç][aã]o|resumo)\b"
+    r".{0,70}\b(?:caixa|dinheiro\s+da\s+fac|"
+    r"dinheiro\s+sujo|dinheiro\s+limpo|faturamento)\b|"
+    r"\b(?:caixa|faturamento)\b.{0,50}"
+    r"\b(?:saldo|total|atual|temos|hoje)\b"
+)
+PADRAO_ESTOQUE_442 = re.compile(
+    r"(?i)\b(?:quanto|quantas?|tem|estoque|sobr(?:ou|a))\b"
+    r".{0,55}\b(?:muni[cç][aã]o|muni[cç][oõ]es|c[aá]psulas?|"
+    r"embalagens?|p[oó]lvora|estoque)\b"
+)
 PADRAO_CAPACIDADES_442 = re.compile(
     r"(?i)\b(?:o\s+que\s+(?:voc[eê]|tu)\s+(?:faz|consegue|sabe)|"
     r"suas\s+fun[cç][oõ]es|tua\s+capacidade|"
@@ -365,6 +377,36 @@ async def analisar_tendencia_442(pool, msg, pergunta):
         return "Não consegui concluir a comparação dos períodos no banco."
 
 
+async def consultar_financeiro_proprietario_442(pool, msg, pergunta):
+    """Leitura do caixa global; jamais executa transferência ou altera saldos."""
+    if not eh_proprietario_442(msg.author.id):
+        return "Os saldos financeiros do caixa são restritos ao proprietário."
+    if pool is None:
+        return "Não tenho conexão com o banco para conferir o caixa agora."
+    try:
+        async with pool.acquire() as conn:
+            row = await asyncio.wait_for(conn.fetchrow("""
+                SELECT valor_atual, valor_sujo, valor_limpo,
+                       ultima_atualizacao
+                FROM caixa WHERE id=1
+            """), timeout=3.0)
+        if row is None:
+            return "Não há registro de caixa ativo para consultar."
+        def numero(chave):
+            return f"{int(row[chave] or 0):,}".replace(",", ".")
+        return (
+            "CONSULTA REAL AO CAIXA (somente para proprietário): "
+            f"saldo geral registrado {numero('valor_atual')}, "
+            f"dinheiro sujo {numero('valor_sujo')}, "
+            f"dinheiro limpo {numero('valor_limpo')}. "
+            "São saldos registrados no banco, não saldo bancário externo. "
+            "Não invente transferências, lucros ou causas de alterações."
+        )
+    except Exception:
+        log.exception("PATCH 030: falha consultando caixa")
+        return "Falha ao consultar o caixa; não vou inventar os valores."
+
+
 async def alvo_contextual_cerebro_442(pool, msg, pergunta):
     alvo = _alvo_consulta_442(pergunta)
     if alvo:
@@ -416,6 +458,18 @@ async def investigar_cerebro_442(msg, pool, pergunta):
     # Antes de investigar resultados globais, conferir se a pessoa ainda
     # está falando sobre o membro da conversa. Evita confundir comparativos.
     membro = await alvo_contextual_cerebro_442(pool, msg, texto)
+
+    if membro is None and PADRAO_FINANCEIRO_GLOBAL_442.search(texto):
+        resumo = await consultar_financeiro_proprietario_442(pool, msg, texto)
+        if not eh_proprietario_442(msg.author.id):
+            return True, resumo, ""
+        return False, "", resumo
+
+    if membro is None and PADRAO_ESTOQUE_442.search(texto):
+        resumo = await resumo_operacional_proprietario_442(pool, msg, texto)
+        if not eh_proprietario_442(msg.author.id):
+            return True, resumo, ""
+        return False, "", resumo
 
     if membro is None and PADRAO_TENDENCIA_442.search(texto):
         resumo = await analisar_tendencia_442(pool, msg, texto)
