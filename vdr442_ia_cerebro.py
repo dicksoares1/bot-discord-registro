@@ -49,12 +49,12 @@ PADRAO_CAPACIDADES_442 = re.compile(
     r"como\s+(?:voc[eê]|tu)\s+(?:funciona|ajuda))\b"
 )
 PADRAO_TENDENCIA_442 = re.compile(
-    r"(?i)\\b(?:por\\s*que|porque|pq|motivo|ca[ií]ram|"
+    r"(?i)\b(?:por\s*que|porque|pq|motivo|ca[ií]ram|"
     r"subiram|aumentaram|diminu[ií]ram|compar(?:a|ar|e)|"
-    r"desempenho|evolu[cç][aã]o)\\b.{0,100}"
-    r"\\b(?:vendas?|produ[cç][aã]o|compras?)\\b|"
-    r"\\b(?:vendas?|produ[cç][aã]o|compras?)\\b.{0,100}"
-    r"\\b(?:ca[ií]ram|subiram|aumentaram|diminu[ií]ram|semana|m[eê]s)\\b"
+    r"desempenho|evolu[cç][aã]o)\b.{0,100}"
+    r"\b(?:vendas?|produ[cç][aã]o|compras?)\b|"
+    r"\b(?:vendas?|produ[cç][aã]o|compras?)\b.{0,100}"
+    r"\b(?:ca[ií]ram|subiram|aumentaram|diminu[ií]ram|semana|m[eê]s)\b"
 )
 PADRAO_CORRECAO_442 = re.compile(
     r"(?i)^\s*(?:n[aã]o\s+[ée]\s+isso|"
