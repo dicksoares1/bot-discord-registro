@@ -99,10 +99,8 @@ async def executar_resenha_dirigida_035(mensagem, pool, pergunta):
         return True
     if marcar:
         _ultimos_pings_035[chave] = agora
-    if "tomar no cu" in recado:
+    if "tomar no cu" in recado or "se foder" in recado:
         frase = "vai tomar no cu e cuidar da tua vida, porra. Kkkkk"
-    elif "se foder" in recado:
-        frase = "vai se foder e cuidar da tua vida, porra. Kkkkk"
     else:
         frase = "vai cuidar da tua vida, porra. Kkkkk"
     destino = membro.mention if marcar else discord.utils.escape_markdown(membro.display_name)
