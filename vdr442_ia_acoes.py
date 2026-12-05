@@ -410,6 +410,17 @@ async def tendencia_estilo_442(pool, guild_id, user_id):
     return "O membro conversa de forma natural: varie entre respostas breves e explicações."
 
 
+async def apagar_estilo_442(pool, guild_id, user_id):
+    if pool is None:
+        return
+    await _tabela_estilo_442(pool)
+    async with pool.acquire() as conn:
+        await conn.execute(
+            "DELETE FROM vdr442_ia_estilo WHERE guild_id=$1 AND user_id=$2",
+            guild_id, user_id
+        )
+
+
 async def _ids_paineis_442(pool, canal_id, usuario_meta_id):
     """IDs dos painéis oficiais persistentes; falha fechada se DB indisponível."""
     if not pool:
