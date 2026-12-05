@@ -1,0 +1,20 @@
+name: PATCH 037 - Personalidade Vida Rasa
+on:
+  pull_request:
+    paths:
+      - 'vdr442_assistente.py'
+      - 'vdr442_ia_resenha.py'
+      - 'tests/test_patch037_personalidade.py'
+      - '.github/workflows/patch037-personalidade.yml'
+  workflow_dispatch:
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validar sintaxe, personalidade e rotas
+        run: python -m unittest discover -s tests -p 'test_patch037_personalidade.py' -v
