@@ -24,13 +24,13 @@ LIMITE_CONTEXTO_442 = 3600
 
 PADRAO_CONTINUACAO_442 = re.compile(
     r"(?i)\b(?:ele|ela|dele|dela|esse\s+mano|essa\s+pessoa|"
-    r"o\s+mesmo|a\s+mesma|abobrinha|dele\s+no\s+m[eê]s)\b"
+    r"o\s+mesmo|a\s+mesma|dele\s+no\s+m[eê]s)\b"
 )
 PADRAO_ATIVIDADE_442 = re.compile(
     r"(?i)\b(?:faz|fez|trabalha|atividade|atua|participou|"
     r"produ[cç][aã]o|produz|venda|vende|compras?|compra|"
     r"insumos?|ba[uú]|fazendo|moviment(?:o|ou)|hist[oó]rico|"
-    r"quanto|semana|m[eê]s|compar(?:a|ar|e)|per[ií]odo)\b"
+    r"quanto|semana|m[eê]s|compar(?:a|ar|e)|per[ií]odo|cargo|apelido|nick)\b"
 )
 PADRAO_COMPARAR_442 = re.compile(
     r"(?i)\b(?:compar(?:a|ar|e)|diferen[cç]a|"
@@ -167,7 +167,7 @@ async def contagens_atividade_cerebro_442(pool, membro_id, inicio):
                     conn.fetchval(sql, str(membro_id), inicio), timeout=2.5
                 )
                 valores[nome] = int(valor or 0)
-            except (asyncio.TimeoutError, Exception):
+            except Exception:
                 indisponiveis.append(nome)
     return valores, indisponiveis
 
@@ -268,8 +268,9 @@ async def alvo_contextual_cerebro_442(pool, msg, pergunta):
             return membro
         encontrados = _buscar_membro_cache_442(msg.guild, tipo, texto)
         return encontrados[0] if len(encontrados) == 1 else None
-    if (PADRAO_CONTINUACAO_442.search(pergunta)
-            and PADRAO_ATIVIDADE_442.search(pergunta)):
+    if ((PADRAO_CONTINUACAO_442.search(pergunta)
+            and PADRAO_ATIVIDADE_442.search(pergunta))
+            or PADRAO_COMPARAR_442.search(pergunta)):
         user_id = await recuperar_assunto_cerebro_442(pool, msg)
         if user_id:
             membro = msg.guild.get_member(int(user_id))
