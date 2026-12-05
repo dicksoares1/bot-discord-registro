@@ -79,12 +79,47 @@ class TestarPatch029(unittest.TestCase):
         env["encerrar_sessao_442"](msg)
         self.assertFalse(env["sessao_ativa_442"](msg))
 
+    def test_perfil_operacional_sem_dados_financeiros(self):
+        import asyncio
+        from unittest.mock import AsyncMock
+        texto = (ROOT / "vdr442_ia_contexto.py").read_text(encoding="utf-8")
+        arvore = ast.parse(texto)
+        func = next(
+            node for node in arvore.body
+            if isinstance(node, ast.AsyncFunctionDef)
+            and node.name == "perfil_atuacao_442"
+        )
+        class Conexao:
+            async def fetchval(self, query, uid):
+                if "FROM vendas" in query:
+                    return 4
+                if "FROM compras" in query:
+                    return 2
+                return 0
+        class Pool:
+            class Contexto:
+                async def __aenter__(self):
+                    return Conexao()
+                async def __aexit__(self, *args):
+                    return False
+            def acquire(self):
+                return self.Contexto()
+        env = {"asyncio": asyncio}
+        exec(compile(ast.Module(body=[func], type_ignores=[]), "perfil", "exec"), env)
+        resposta = asyncio.run(env["perfil_atuacao_442"](Pool(), SimpleNamespace(id=123)))
+        self.assertIn("4", resposta)
+        self.assertIn("vendas cadastradas", resposta)
+        self.assertIn("compras registradas", resposta)
+        self.assertNotIn("R$", resposta)
+        self.assertIn("não uma prova", resposta)
+        self.assertNotIn("DELETE FROM", texto)
+
     def test_preservacao_de_permissoes(self):
         a = (ROOT / "vdr442_assistente.py").read_text(encoding="utf-8")
         c = (ROOT / "vdr442_ia_contexto.py").read_text(encoding="utf-8")
         self.assertIn("receber_ordem_proprietario_442(", a)
         self.assertIn("ativacao_continua_442(", a)
-        self.assertIn("consultar_membro_discord_442(", a)
+        self.assertIn("consultar_perfil_membro_442(", a)
         self.assertNotIn("member.kick(", c)
         self.assertNotIn("member.add_roles(", c)
         self.assertNotIn("eval(", c)

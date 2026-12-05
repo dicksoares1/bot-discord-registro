@@ -15,7 +15,7 @@ import discord
 from vdr442_ia_admin import receber_ordem_proprietario_442
 from vdr442_ia_contexto import (
     ativacao_continua_442, iniciar_sessao_442, encerrar_sessao_442,
-    quer_encerrar_442, consultar_membro_discord_442,
+    quer_encerrar_442, consultar_perfil_membro_442,
 )
 from vdr442_ia_acoes import (
     intencao_limpeza_442, solicitar_limpeza_442,
@@ -458,14 +458,11 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
     try:
         # Busca membros reais no Discord antes de pedir ao modelo que responda.
         # O modelo nunca deve inventar um apelido, identidade ou cargo.
-        consulta_membro, identidade_discord = await consultar_membro_discord_442(
-            mensagem, pergunta
+        consulta_membro, identidade_discord = await consultar_perfil_membro_442(
+            mensagem, pergunta, pool
         )
-        if consulta_membro and (
-            "não achei" in identidade_discord or
-            "Tem mais de um perfil" in identidade_discord or
-            "sem acesso" in identidade_discord or
-            "não consigo consultar" in identidade_discord
+        if consulta_membro and not identidade_discord.startswith(
+            "CONSULTA FATUAL — MEMBRO DO SERVIDOR"
         ):
             await mensagem.reply(
                 identidade_discord[:1900],
@@ -558,9 +555,11 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
                 identidade_discord[:1350]
             )
             sistema += (
-                "\nSe o usuário perguntou 'quem é', explique o apelido e "
-                "os cargos verificados. Não invente profissão, vida pessoal, "
-                "hierarquia além dos nomes reais de cargo ou histórico de nicks."
+                "\nSe o usuário perguntou 'quem é', explique o apelido, cargo "
+                "atual e atividades comprovadas nos registros internos. "
+                "Use evidências objetivas em vez de adivinhar responsabilidades. "
+                "Não invente profissão, vida pessoal, cargo ou histórico de nicks. "
+                "Não confunda atividade histórica com cargo atual."
             )
         if contexto:
             sistema += "\nCONTEXTO PRIVADO AUTORIZADO: " + contexto
