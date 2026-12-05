@@ -210,6 +210,17 @@ def ativacao_continua_442(mensagem, usuario_bot, chamada_explicita):
         return False
     if str(mensagem.content).lstrip().startswith(("!", "/", ".")):
         return False
-    if resposta_direta_ao_bot_442(mensagem, usuario_bot):
+    # Se o membro responder a OUTRA pessoa, não sequestra a conversa.
+    referencia = getattr(mensagem, "reference", None)
+    respondida = getattr(referencia, "resolved", None) if referencia else None
+    if isinstance(respondida, discord.Message):
+        if respondida.author.id != usuario_bot.id:
+            encerrar_sessao_442(mensagem)
+            return False
         return True
+    # Menções direcionadas a outras pessoas encerram a continuidade implícita.
+    mencoes = getattr(mensagem, "mentions", ())
+    if any(u.id != usuario_bot.id for u in mencoes):
+        encerrar_sessao_442(mensagem)
+        return False
     return sessao_ativa_442(mensagem)
