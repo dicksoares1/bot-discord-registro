@@ -247,13 +247,6 @@ async def solicitar_exclusao_atual_442(mensagem, bot, pool):
         return True
     try:
         meta = await buscar_meta_canal_442(pool, canal.id)
-        if meta and int(meta["user_id"]) == mensagem.author.id:
-            await mensagem.reply(
-                "Esta é sua própria sala de metas. "
-                "Não vou apagá-la por um comando genérico.",
-                allowed_mentions=discord.AllowedMentions.none()
-            )
-            return True
         view = ConfirmacaoExcluirCanal442(
             bot, pool, mensagem.guild.id, mensagem.author.id,
             canal.id, canal.name,
