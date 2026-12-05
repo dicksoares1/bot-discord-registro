@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 import discord
 
 from vdr442_ia_admin import eh_proprietario_442
+from vdr442_ia_identidades import resolver_identidade_442
 from vdr442_ia_acoes import PADRAO_SEGREDO_442, guardar_nota_442, _tabela_perfil_442
 from vdr442_ia_contexto import (
     _alvo_consulta_442, _buscar_membro_cache_442, _normalizar_442,
@@ -426,8 +427,8 @@ async def alvo_contextual_cerebro_442(pool, msg, pergunta):
                     except (discord.HTTPException, discord.NotFound, discord.Forbidden):
                         return None
                 return membro
-            encontrados = _buscar_membro_cache_442(msg.guild, tipo, texto)
-            return encontrados[0] if len(encontrados) == 1 else None
+            membro, _, _ = await resolver_identidade_442(msg.guild, pool, texto)
+            return membro
     if alvo is None and (
         (PADRAO_CONTINUACAO_442.search(pergunta)
          and PADRAO_ATIVIDADE_442.search(pergunta))
@@ -494,6 +495,10 @@ async def investigar_cerebro_442(msg, pool, pergunta):
         return False, "", resumo
 
     if membro is None:
+        if _alvo_consulta_442(texto):
+            tratada, retorno = await consultar_perfil_membro_442(msg, texto, pool)
+            if tratada:
+                return True, retorno, ""
         return False, "", ""
 
     # Perfil concreto, incluindo atividades, quando pedido "quem é".

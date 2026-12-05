@@ -13,6 +13,10 @@ from collections import defaultdict
 import aiohttp
 import discord
 from vdr442_ia_admin import receber_ordem_proprietario_442
+from vdr442_ia_identidades import (
+    executar_mencao_442, registrar_observadores_identidade_442,
+    atualizar_identidade_442,
+)
 from vdr442_ia_cerebro import (
     investigar_cerebro_442, instrucao_cerebro_442,
     apagar_contexto_cerebro_442,
@@ -140,6 +144,8 @@ async def preparar_assistente_442(bot, pool, guild_id):
         return
 
     try:
+        # Mantém ID, nick e nomes atuais/anteriores correlacionados no PostgreSQL.
+        registrar_observadores_identidade_442(bot, pool, guild_id)
         await _tabelas_assistente_442(pool)
         guild = bot.get_guild(guild_id)
         canal = guild.get_channel(IA_CANAL) if guild else None
@@ -346,6 +352,11 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
         )
         return True
     _tempos_442[chave]=agora
+
+    # PATCH 031 — ping real SOMENTE quando o usuário pedir expressamente.
+    # Permissões administrativas continuam no roteador anterior, independente.
+    if await executar_mencao_442(mensagem, pool, pergunta):
+        return True
 
     # PATCH 027 — diagnósticos têm prioridade sobre a interpretação de ações.
     # Pedir o motivo de uma falha nunca deve disparar outra limpeza.

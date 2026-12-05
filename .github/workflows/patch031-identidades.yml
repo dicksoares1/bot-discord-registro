@@ -1,0 +1,22 @@
+name: PATCH 031 - Identidades e Mencoes
+on:
+  pull_request:
+    paths:
+      - 'vdr442_ia_identidades.py'
+      - 'vdr442_ia_contexto.py'
+      - 'vdr442_ia_cerebro.py'
+      - 'vdr442_assistente.py'
+      - 'tests/test_patch031_identidades.py'
+      - '.github/workflows/patch031-identidades.yml'
+  workflow_dispatch:
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verificar sintaxe, resolucao, mencoes e autorizacao
+        run: python -m unittest discover -s tests -p 'test_patch031_identidades.py' -v
