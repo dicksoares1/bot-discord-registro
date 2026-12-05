@@ -64,6 +64,24 @@ class TestIA442(unittest.TestCase):
         self.assertNotIn("await conn.execute(\"UPDATE metas",ASSISTENTE)
         self.assertNotIn("eval(",ASSISTENTE)
 
+    def test_anuncio_oficial_reutiliza_texto_aprovado(self):
+        self.assertIn("👑 SISTEMA DE INTELIGÊNCIA ATIVADO", ASSISTENTE)
+        self.assertIn("Meu nome é **442**", ASSISTENTE)
+        self.assertIn("Não precisa decorar comandos. Basta conversar comigo!", ASSISTENTE)
+        for pergunta in ("442, como funciona a meta semanal?",
+                         "442, quanto já depositei?",
+                         "442, como faço um pedido?",
+                         "442, quais são minhas pendências?"):
+            self.assertIn(pergunta, ASSISTENTE)
+        self.assertIn("Sistema online. À disposição da organização.", ASSISTENTE)
+
+    def test_alerta_unico_e_mencao_condicional(self):
+        self.assertIn('CHAVE_ANUNCIO_442 = "anuncio_oficial_442_v2"', ASSISTENTE)
+        self.assertIn("pg_advisory_xact_lock", ASSISTENTE)
+        self.assertIn('conteudo = "@everyone" if permissoes.mention_everyone else None', ASSISTENTE)
+        self.assertIn("embed=embed_anuncio_442(bot)", ASSISTENTE)
+        self.assertIn("ON CONFLICT(chave) DO NOTHING", ASSISTENTE)
+
     def test_integracao_sem_remover_eventos(self):
         self.assertIn("await bot.process_commands(message)",BOT)
         self.assertIn("await on_message_lavagem(message)",BOT)
