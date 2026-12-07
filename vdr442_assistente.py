@@ -91,18 +91,25 @@ def _ativacao_442(mensagem, usuario_bot):
         return False
     if usuario_bot.mentioned_in(mensagem):
         return True
-    # "Só 18 cápsulas, tá doida 442?" também direciona a fala ao bot.
-    return bool(re.search(r"(?<!\\d)442(?!\\d)", mensagem.content))
+    # Invocação tradicional do 442, inclusive "oi 442" e "fala 442".
+    if re.match(
+        r"(?i)^\s*(?:(?:ei|oi|fala|opa|salve|hey)\s+)?442(?=[\s,.!?;:]|$)",
+        mensagem.content
+    ):
+        return True
+    # Também é um chamado quando o 442 está no fim da fala:
+    # "só 18 cápsulas tá doida 442?" — não "442 reais".
+    return bool(re.search(r"(?<!\d)442\s*[?!.]*\s*$", mensagem.content))
 
 
 def _pergunta_442(mensagem, usuario_bot):
     texto = re.sub(r"<@!?" + str(usuario_bot.id) + r">", " ", mensagem.content)
     texto = re.sub(
-        r"(?i)^\\s*(?:(?:ei|oi|fala|opa|salve|hey)\\s+)?442(?=[\\s,.!?;:]|$)",
+        r"(?i)^\s*(?:(?:ei|oi|fala|opa|salve|hey)\s+)?442(?=[\s,.!?;:]|$)",
         "", texto
     )
-    texto = re.sub(r"(?i)(?<!\\d)442(?!\\d)[\\s,.!?;:]*$", "", texto)
-    return texto.strip(" \\t\\n,.!?;:")[:1800]
+    texto = re.sub(r"(?<!\d)442\s*[?!.]*\s*$", "", texto)
+    return texto.strip(" \t\n,.!?;:")[:1800]
 
 
 async def _tabelas_assistente_442(pool):
