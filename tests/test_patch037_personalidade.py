@@ -50,7 +50,7 @@ class TestPatch037(unittest.TestCase):
         self.assertIn("await executar_resenha_dirigida_035(",src)
         self.assertIn("await executar_mencao_442(",src)
         self.assertIn("await responder_provocacao_442(",src)
-        self.assertIn("Não finja ser humano",src)
+        self.assertIn("nunca afirme ser humano",src)
         self.assertIn("não invente",src.lower())
 
 

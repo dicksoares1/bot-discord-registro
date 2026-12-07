@@ -111,7 +111,7 @@ class TestarPatch029(unittest.TestCase):
         self.assertIn("vendas cadastradas", resposta)
         self.assertIn("compras registradas", resposta)
         self.assertNotIn("R$", resposta)
-        self.assertIn("não uma prova", resposta)
+        self.assertIn("quantidade de registros NÃO é quantidade de itens", resposta)
         self.assertNotIn("DELETE FROM", texto)
 
     def test_preservacao_de_permissoes(self):

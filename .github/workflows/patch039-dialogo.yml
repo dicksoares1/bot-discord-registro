@@ -1,0 +1,21 @@
+name: PATCH 039 - Dialogo RP e contagem real
+on:
+  pull_request:
+    paths:
+      - 'vdr442_assistente.py'
+      - 'vdr442_ia_contexto.py'
+      - 'vdr442_ia_cerebro.py'
+      - 'vdr442_ia_dialogo.py'
+      - 'tests/test_patch039_dialogo.py'
+      - '.github/workflows/patch039-dialogo.yml'
+  workflow_dispatch:
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validar sintaxe, resenha, contexto e soma real de producao
+        run: python -m unittest discover -s tests -p 'test_patch039_dialogo.py' -v

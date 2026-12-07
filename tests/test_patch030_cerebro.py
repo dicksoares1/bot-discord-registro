@@ -20,7 +20,7 @@ def carregar_padroes():
         "PADRAO_CONTINUACAO_442", "PADRAO_ATIVIDADE_442",
         "PADRAO_COMPARAR_442", "PADRAO_PAINEL_GERAL_442",
         "PADRAO_CAPACIDADES_442", "PADRAO_TENDENCIA_442",
-        "PADRAO_PREFERENCIA_NATURAL_442"
+        "PADRAO_PREFERENCIA_NATURAL_442", "PADRAO_CONFERIR_QUANTIDADE_039"
     }
     nos = [node for node in arvore.body if isinstance(node, ast.Assign)
            and any(isinstance(t, ast.Name) and t.id in nomes for t in node.targets)]
@@ -64,6 +64,7 @@ class TestesCerebro030(unittest.TestCase):
             ), "PADRAO_CONTINUACAO_442": carregar_padroes()["PADRAO_CONTINUACAO_442"],
             "PADRAO_ATIVIDADE_442": carregar_padroes()["PADRAO_ATIVIDADE_442"],
             "PADRAO_COMPARAR_442": carregar_padroes()["PADRAO_COMPARAR_442"],
+            "PADRAO_CONFERIR_QUANTIDADE_039": carregar_padroes()["PADRAO_CONFERIR_QUANTIDADE_039"],
             "_alvo_consulta_442": lambda texto: None
         }
         alvo = types.SimpleNamespace(id=777)
@@ -89,6 +90,7 @@ class TestesCerebro030(unittest.TestCase):
             "PADRAO_CONTINUACAO_442": padroes["PADRAO_CONTINUACAO_442"],
             "PADRAO_ATIVIDADE_442": padroes["PADRAO_ATIVIDADE_442"],
             "PADRAO_COMPARAR_442": padroes["PADRAO_COMPARAR_442"],
+            "PADRAO_CONFERIR_QUANTIDADE_039": padroes["PADRAO_CONFERIR_QUANTIDADE_039"],
             "_alvo_consulta_442": lambda texto: (
                 ("nome", "ele") if "quem é ele" in texto.lower() else None
             ),

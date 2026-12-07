@@ -172,70 +172,98 @@ async def consultar_membro_discord_442(mensagem, pergunta):
 # dívidas, dados pessoais, detalhes de auditoria ou registros privados.
 # ───────────────────────────────────────────────────────────────────────────────
 async def perfil_atuacao_442(pool, membro):
-    """Resumo factual das atividades por Discord ID, sem alegações sem registro."""
+    """Distingue QUANTIDADES produzidas de quantidades de LANÇAMENTOS.
+
+    Produção de cápsulas: SUM(capsulas), nunca COUNT(*) como unidades.
+    Entrada de insumos: SUM(quantidade), separada por tipo. Zero/sem dados
+    são explicitados. Consultas somente-leitura e ligadas ao Discord ID.
+    """
     if pool is None:
-        return (
-            "Os registros internos não estão disponíveis agora; "
-            "só consigo confirmar os cargos atuais no Discord."
-        )
+        return "Registros internos indisponíveis agora; cargos do Discord continuam visíveis."
     uid = str(membro.id)
+    # Cada entrada tem SQL fixo, descrição e se é unidades ou registros.
     fontes = (
         ("vendas", """
             SELECT COUNT(*) FROM vendas
             WHERE user_id=$1 AND COALESCE(cancelado,FALSE)=FALSE
-        """, "vendas cadastradas"),
-        ("producao", """
-            SELECT COUNT(*) FROM producoes_finalizadas
+        """, "vendas cadastradas", "registros"),
+        ("capsulas", """
+            SELECT COUNT(*), COALESCE(SUM(capsulas),0)
+            FROM producoes_finalizadas
             WHERE user_id=$1 AND data >= NOW() - INTERVAL '90 days'
-        """, "produções de cápsulas concluídas nos últimos 90 dias"),
+        """, "cápsulas produzidas", "soma"),
         ("municao", """
-            SELECT COUNT(*) FROM producao_municao
+            SELECT COUNT(*), COALESCE(SUM(municoes),0)
+            FROM producao_municao
             WHERE produzido_por=$1 AND data >= NOW() - INTERVAL '90 days'
-        """, "registros de produção de munição nos últimos 90 dias"),
+        """, "munições produzidas", "soma"),
         ("compras", """
             SELECT COUNT(*) FROM compras
             WHERE comprado_por=$1 AND data >= NOW() - INTERVAL '90 days'
-        """, "compras registradas nos últimos 90 dias"),
+        """, "compras registradas", "registros"),
         ("insumos", """
-            SELECT COUNT(*) FROM entrada_insumos
+            SELECT tipo, COUNT(*) AS lancamentos,
+                   COALESCE(SUM(quantidade),0) AS unidades
+            FROM entrada_insumos
             WHERE registrado_por=$1 AND data >= NOW() - INTERVAL '90 days'
-        """, "registros de entrada de insumos nos últimos 90 dias"),
+            GROUP BY tipo ORDER BY tipo LIMIT 12
+        """, "insumos registrados", "tipos"),
         ("bau", """
             SELECT COUNT(*) FROM bau_movimentacoes
             WHERE membro=$1 AND data >= NOW() - INTERVAL '90 days'
-        """, "movimentações de baú nos últimos 90 dias"),
+        """, "movimentações de baú", "registros"),
     )
-    atividades = []
-    indisponiveis = 0
-    for setor, consulta, descricao in fontes:
+    atividades, indisponiveis = [], []
+    for setor, consulta, descricao, modo in fontes:
         try:
             async with pool.acquire() as conn:
-                quantidade = await asyncio.wait_for(
-                    conn.fetchval(consulta, uid), timeout=3.0
-                )
-            if quantidade is not None and int(quantidade) > 0:
-                atividades.append(f"{descricao}: {int(quantidade)}")
+                if modo == "soma":
+                    row = await asyncio.wait_for(
+                        conn.fetchrow(consulta, uid), timeout=3.0
+                    )
+                    registros = int(row[0] or 0) if row else 0
+                    unidades = int(row[1] or 0) if row else 0
+                    if registros:
+                        atividades.append(
+                            f"{descricao}: {unidades:,} unidades em "
+                            f"{registros} registros (90 dias)"
+                        )
+                elif modo == "tipos":
+                    rows = await asyncio.wait_for(
+                        conn.fetch(consulta, uid), timeout=3.0
+                    )
+                    for row in rows:
+                        tipo = str(row["tipo"] or "sem tipo").strip()[:25]
+                        atividades.append(
+                            f"entrada de {tipo}: {int(row['unidades'] or 0):,} "
+                            f"unidades em {int(row['lancamentos'] or 0)} "
+                            "registros (90 dias)"
+                        )
+                else:
+                    qtd = await asyncio.wait_for(
+                        conn.fetchval(consulta, uid), timeout=3.0
+                    )
+                    if qtd is not None and int(qtd) > 0:
+                        atividades.append(f"{descricao}: {int(qtd)} registros")
         except Exception:
-            # Um módulo desatualizado não impede a leitura dos outros módulos.
-            indisponiveis += 1
+            indisponiveis.append(setor)
     if not atividades:
-        if indisponiveis == len(fontes):
-            return "Não consegui consultar os históricos de atividade neste momento."
         return (
-            "Não encontrei atividades vinculadas ao Discord ID desse membro "
-            "nas fontes consultadas. Isso não significa que ele não ajuda; "
-            "parte dos registros pode ter sido salva por nome ou passaporte."
+            "Não consegui consultar as fontes de atividade."
+            if len(indisponiveis) == len(fontes)
+            else "Não achei atividade vinculada ao Discord ID nas fontes consultadas."
         )
     return (
-        "ATIVIDADES COMPROVADAS NOS REGISTROS INTERNOS (consulta somente-leitura): "
+        "ATIVIDADES CONFIRMADAS POR REGISTROS DO BANCO: "
         + "; ".join(atividades)
-        + ". São registros de atividade, não uma prova de que exerce "
-          "responsabilidade fixa em todas essas áreas."
+        + ". IMPORTANTE: quantidade de registros NÃO é quantidade de itens. "
+          "As somas acima são unidades; nunca diga que '18 registros' são "
+          "'18 cápsulas' ou '18 unidades de insumo'. "
         + (
-            f" ({indisponiveis} fonte(s) indisponíveis nesta consulta.)"
+            "Fontes não consultadas: " + ", ".join(indisponiveis) + "."
             if indisponiveis else ""
         )
-    )
+    )[:1900]
 
 
 async def consultar_perfil_membro_442(mensagem, pergunta, pool):

@@ -24,6 +24,12 @@ log = logging.getLogger("vida_rasa_442_cerebro")
 JANELA_CONSULTA_442 = 90
 LIMITE_CONTEXTO_442 = 3600
 
+PADRAO_CONFERIR_QUANTIDADE_039 = re.compile(
+    r"(?i)\b(?:s[oó]|apenas|somente|quantas?|quanto|"
+    r"foram|esse\s+n[uú]mero)\b.{0,65}"
+    r"\b(?:c[aá]psulas?|muni[cç][oõ]es|insumos?)\b"
+)
+
 PADRAO_CONTINUACAO_442 = re.compile(
     r"(?i)\b(?:ele|ela|dele|dela|esse\s+mano|essa\s+pessoa|"
     r"o\s+mesmo|a\s+mesma|dele\s+no\s+m[eê]s)\b"
@@ -433,6 +439,7 @@ async def alvo_contextual_cerebro_442(pool, msg, pergunta):
         (PADRAO_CONTINUACAO_442.search(pergunta)
          and PADRAO_ATIVIDADE_442.search(pergunta))
         or PADRAO_COMPARAR_442.search(pergunta)
+        or PADRAO_CONFERIR_QUANTIDADE_039.search(pergunta)
         or re.search(r"(?i)\bquem\s+[ée]\s+(?:ele|ela)\b", pergunta)
     ):
         user_id = await recuperar_assunto_cerebro_442(pool, msg)
@@ -500,6 +507,17 @@ async def investigar_cerebro_442(msg, pool, pergunta):
             if tratada:
                 return True, retorno, ""
         return False, "", ""
+
+    if PADRAO_CONFERIR_QUANTIDADE_039.search(texto):
+        # Correção baseada na consulta real, sem usar o palpite de outro turno.
+        from vdr442_ia_contexto import perfil_atuacao_442
+        dados = await perfil_atuacao_442(pool, membro)
+        return True, (
+            f"Papo reto, sobre {membro.display_name}: eu misturei "
+            "quantidade de lançamentos com unidades produzidas na resposta "
+            "anterior. Isso foi vacilo meu. Conferi os registros agora: "
+            + dados[:1500]
+        ), ""
 
     # Perfil concreto, incluindo atividades, quando pedido "quem é".
     if _alvo_consulta_442(texto):
