@@ -25,9 +25,9 @@ JANELA_CONSULTA_442 = 90
 LIMITE_CONTEXTO_442 = 3600
 
 PADRAO_CONFERIR_QUANTIDADE_039 = re.compile(
-    r"(?i)\\b(?:s[oó]|apenas|somente|quantas?|quanto|"
-    r"foram|esse\\s+n[uú]mero)\\b.{0,65}"
-    r"\\b(?:c[aá]psulas?|muni[cç][oõ]es|insumos?)\\b"
+    r"(?i)\b(?:s[oó]|apenas|somente|quantas?|quanto|"
+    r"foram|esse\s+n[uú]mero)\b.{0,65}"
+    r"\b(?:c[aá]psulas?|muni[cç][oõ]es|insumos?)\b"
 )
 
 PADRAO_CONTINUACAO_442 = re.compile(
