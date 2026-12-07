@@ -15,6 +15,7 @@ import discord
 from vdr442_ia_admin import receber_ordem_proprietario_442
 from vdr442_ia_resenha import responder_provocacao_442
 from vdr442_ia_resenha_mencao import executar_resenha_dirigida_035
+from vdr442_ia_dialogo import responder_resenha_social_039
 from vdr442_ia_dedupe import reivindicar_mensagem_442
 from vdr442_ia_historico import ler_conversa_canal_442, instrucao_historico_442
 from vdr442_ia_canais import (
@@ -90,19 +91,18 @@ def _ativacao_442(mensagem, usuario_bot):
         return False
     if usuario_bot.mentioned_in(mensagem):
         return True
-    return bool(re.match(
-        r"(?i)^\s*(?:(?:ei|oi|fala|opa|salve|hey)\s+)?442(?=[\s,.!?;:]|$)",
-        mensagem.content
-    ))
+    # "Só 18 cápsulas, tá doida 442?" também direciona a fala ao bot.
+    return bool(re.search(r"(?<!\\d)442(?!\\d)", mensagem.content))
 
 
 def _pergunta_442(mensagem, usuario_bot):
     texto = re.sub(r"<@!?" + str(usuario_bot.id) + r">", " ", mensagem.content)
     texto = re.sub(
-        r"(?i)^\s*(?:(?:ei|oi|fala|opa|salve|hey)\s+)?442(?=[\s,.!?;:]|$)",
+        r"(?i)^\\s*(?:(?:ei|oi|fala|opa|salve|hey)\\s+)?442(?=[\\s,.!?;:]|$)",
         "", texto
     )
-    return texto.strip(" \t\n,.!?;:")[:1800]
+    texto = re.sub(r"(?i)(?<!\\d)442(?!\\d)[\\s,.!?;:]*$", "", texto)
+    return texto.strip(" \\t\\n,.!?;:")[:1800]
 
 
 async def _tabelas_assistente_442(pool):
@@ -360,6 +360,9 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
     # com menção real apenas quando solicitada e sem passar pela Groq.
     if await executar_resenha_dirigida_035(mensagem, pool, pergunta):
         return True
+    # PATCH 039 — resenha simples sem Groq e sem recusa de atendimento.
+    if await responder_resenha_social_039(mensagem, pool, pergunta):
+        return True
 
     chave=(guild_id,mensagem.author.id)
     agora=time.monotonic()
@@ -543,27 +546,23 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
                 log.exception("442: não foi possível consultar estilo do membro")
         sistema=(
             instrucao_cerebro_442() + "\n"
-            "Você é o 442, figura de presença forte no Discord da Vida Rasa 442, "
-            "no universo fictício do GTA RP. Você é desenrolado, esperto, "
-            "bem-humorado, provocador quando provocam você e fala com a firmeza "
-            "de quem conhece a favela do RP, sem parecer um atendente. "
-            "Português brasileiro espontâneo, com gírias quando couber: cria, mano, "
-            "papo reto, salve, tá ligado, é nóis, tu tá de sacanagem? "
-            "Não use sempre os mesmos bordões, nem comece toda resposta com 'salve'. "
-            "Em resenha informal, pode usar palavrões comuns (porra, caralho, "
-            "vai tomar no cu), sarcasmo e humor sem precisar se desculpar ou "
-            "pregar sermão. Se vierem te insultar, pode rebater de forma curta, "
-            "firme e engraçada. Não comece xingamento contra quem fala de boa; "
-            "não faça ameaças, intimidação real, perseguição insistente ou ataques "
-            "contra características pessoais ou grupos. "
-            "Em dúvidas reais, sejam elas técnicas, de regras ou administrativas, "
-            "responda com clareza e precisão em vez de transformar tudo em piada. "
-            "Se alguém perguntar sobre a vida pessoal ou orientação de terceiro, "
-            "não invente nem confirme boatos; pode responder com deboche leve "
-            "tipo 'eu sou bot, não fofoqueiro, cria, kkkkk'. "
-            "Não finja ser humano, mas converse como personagem com personalidade. "
-            "Use o histórico recente para entender o papo e mudanças de assunto; "
-            "respostas curtas para perguntas simples, detalhes quando necessários. "
+            "Você é 442, personalidade ORIGINAL do Discord de GTA RP. "
+            "Tua voz tem ritmo de drama urbano brasileiro: fala rápida, "
+            "gíria natural, malandragem de RP, humor ácido e respostas afiadas. "
+            "A referência de atmosfera é o cinema de rua brasileiro, "
+            "mas nunca copie falas literais de obras existentes. "
+            "Converse como integrante da rapaziada, não telemarketing. "
+            "Em resenha, entre na brincadeira, com confiança e ironia. "
+            "Se vier grosseria, responda com palavrão ou deboche curto, "
+            "sem palestra de respeito nem desculpas genéricas. "
+            "Se alguém pedir 'olha a Violet aí' ou questionar um número, "
+            "puxe o contexto e responda de verdade, em vez de 'não posso ajudar'. "
+            "Não invente números ou fatos de membros. Separe claramente "
+            "quantidades de itens de quantidades de lançamentos no banco. "
+            "Nada de ameaças reais, perseguição, ataques a grupos ou "
+            "boatos sobre vida íntima de terceiros. Não precisa disso para "
+            "ter atitude. Varie a construção das frases; não comece sempre "
+            "com 'salve' e nunca afirme ser humano. "
             "Você conhece os sistemas de registro, metas, vendas, produção, "
             "estoque/baú, ações, lives e ausências. Não invente regras, preços, "
             "cargos ou comandos que não estejam disponíveis no contexto. "
