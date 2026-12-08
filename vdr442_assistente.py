@@ -13,6 +13,7 @@ from collections import defaultdict
 import aiohttp
 import discord
 from vdr442_ia_admin import receber_ordem_proprietario_442
+from vdr442_ia_envios import executar_envio_inteligente_040, restaurar_envios_pendentes_040
 from vdr442_ia_resenha import responder_provocacao_442
 from vdr442_ia_resenha_mencao import executar_resenha_dirigida_035
 from vdr442_ia_dialogo import responder_resenha_social_039
@@ -163,6 +164,7 @@ async def preparar_assistente_442(bot, pool, guild_id):
         await _tabelas_assistente_442(pool)
         registrar_evento_saida_442(bot, pool, guild_id)
         await restaurar_saidas_pendentes_442(bot, pool, guild_id)
+        await restaurar_envios_pendentes_040(bot, pool, guild_id)
         guild = bot.get_guild(guild_id)
         canal = guild.get_channel(IA_CANAL) if guild else None
         if not isinstance(canal, discord.TextChannel):
@@ -361,6 +363,10 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
     # A identidade é conferida novamente na confirmação, sem conceder
     # ferramentas ao modelo de linguagem nem a membros comuns.
     if await receber_ordem_proprietario_442(mensagem, bot, pool, pergunta):
+        return True
+    # PATCH 040 — saída de mensagens a canais/membros reconhecidos pelo ID real.
+    # Nunca delegar ao modelo nem disparar ações por texto do histórico.
+    if await executar_envio_inteligente_040(mensagem, bot, pool, pergunta):
         return True
 
     # PATCH 035 — recado de resenha explícito para membro identificado,
