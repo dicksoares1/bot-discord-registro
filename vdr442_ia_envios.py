@@ -20,6 +20,7 @@ PROPRIETARIO_040 = 467673818375389194
 AVISOS_GERAIS_040 = 1229526645342339075
 AVISOS_ACOES_040 = 1366528075621339227
 AUDITORIA_CANAL_040 = 1557007550996807711
+CANAL_GERENCIA_040 = 1237393478414241854
 
 # Apenas IDs reais de canal Discord são aceitos como identificadores numéricos.
 ID_CANAL_040 = re.compile(r"^(?:<#(\d{15,22})>|(\d{15,22}))$")
@@ -35,7 +36,7 @@ CANAL_EXPLICITO_040 = re.compile(
     r"publica|poste|posta|escreve)\s+"
     r"(?:l[aá]\s+)?(?:no|na|pro|pra|para\s+o|para\s+a)\s+"
     r"(?P<canal><#\d{15,22}>|\d{15,22}|.{2,95}?)\s+"
-    r"(?:que|sobre|avisando\s+que|dizendo\s+que)\s+"
+    r"(?:(?:l[aá]|a[ií])[,;:]?\s+)?(?:que|sobre|avisando\s+que|dizendo\s+que)\s+"
     r"(?P<assunto>.+?)\s*$"
 )
 AVISO_GERAL_040 = re.compile(
@@ -99,9 +100,14 @@ async def preparar_auditoria_envios_040(pool):
                 conteudo TEXT NOT NULL,
                 status TEXT NOT NULL DEFAULT 'aguardando',
                 mensagem_enviada_id BIGINT,
+                mensagem_preview_id BIGINT,
                 criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 executado_em TIMESTAMPTZ
             )
+        """)
+        await conn.execute("""
+            ALTER TABLE vdr442_ia_envios_040
+            ADD COLUMN IF NOT EXISTS mensagem_preview_id BIGINT
         """)
 
 
@@ -308,11 +314,17 @@ async def enviar_unico_040(pool, bot, solicitacao_id):
 
 class ConfirmarEnvio040(discord.ui.View):
     def __init__(self, bot, pool, owner_id, guild_id, solicitacao_id):
-        super().__init__(timeout=180)
+        super().__init__(timeout=None)
         self.bot, self.pool = bot, pool
         self.owner_id, self.guild_id = owner_id, guild_id
         self.solicitacao_id = solicitacao_id
         self._lock = asyncio.Lock()
+        for item in self.children:
+            if isinstance(item, discord.ui.Button):
+                item.custom_id = (
+                    f"vdr040:{'send' if item.label == 'Enviar mensagem' else 'cancel'}:"
+                    f"{solicitacao_id}"
+                )
 
     async def interaction_check(self, interaction):
         if (interaction.guild_id != self.guild_id
@@ -429,7 +441,23 @@ async def executar_envio_inteligente_040(mensagem, bot, pool, pergunta):
         )
         return True
     pendencia = None
+    if membro and not canal.permissions_for(membro).view_channel:
+        await mensagem.reply(
+            "A sala está cadastrada, mas esse membro não tem acesso a ela. "
+            "Não vou publicar um recado que ele não consegue ler.",
+            allowed_mentions=discord.AllowedMentions.none(), mention_author=False
+        )
+        return True
     if membro and PADRAO_META_PENDENTE_040.search(assunto):
+        if mensagem.channel.id != CANAL_GERENCIA_040:
+            await mensagem.reply(
+                "Pra avisar sobre dívida ou atraso de meta, faz o pedido na "
+                "sala da gerência, cria. Os detalhes são privados.",
+                allowed_mentions=discord.AllowedMentions.none(),
+                mention_author=False
+            )
+            return True
+
         try:
             pendencia = await checar_meta_pendente_040(pool, membro.id)
         except Exception:
@@ -471,13 +499,19 @@ async def executar_envio_inteligente_040(mensagem, bot, pool, pergunta):
             color=discord.Color.gold()
         )
         preview.set_footer(
-            text="Exclusivo do proprietário • confirmar antes de enviar • 180s"
+            text="Exclusivo do proprietário • confirmar antes de enviar • botões persistentes"
         )
-        await mensagem.reply(
+        enviado_preview = await mensagem.reply(
             embed=preview, view=view,
             allowed_mentions=discord.AllowedMentions.none(),
             mention_author=False
         )
+        async with pool.acquire() as conn:
+            await conn.execute("""
+                UPDATE vdr442_ia_envios_040
+                SET mensagem_preview_id=$2
+                WHERE solicitacao_id=$1 AND status='aguardando'
+            """, mensagem.id, enviado_preview.id)
     except Exception:
         log.exception("PATCH 040: não conseguiu preparar prévia")
         await mensagem.reply(
@@ -486,3 +520,27 @@ async def executar_envio_inteligente_040(mensagem, bot, pool, pergunta):
             mention_author=False
         )
     return True
+
+
+async def restaurar_envios_pendentes_040(bot, pool, guild_id):
+    """Restaura botões de confirmações pendentes depois de deploy/restart."""
+    if not pool:
+        return
+    try:
+        await preparar_auditoria_envios_040(pool)
+        async with pool.acquire() as conn:
+            rows = await conn.fetch("""
+                SELECT solicitacao_id, proprietario_id, mensagem_preview_id
+                FROM vdr442_ia_envios_040
+                WHERE guild_id=$1 AND status='aguardando'
+                  AND mensagem_preview_id IS NOT NULL
+            """, guild_id)
+        for row in rows:
+            view = ConfirmarEnvio040(
+                bot, pool, int(row["proprietario_id"]),
+                guild_id, int(row["solicitacao_id"])
+            )
+            bot.add_view(view, message_id=int(row["mensagem_preview_id"]))
+        log.info("PATCH 040: %d confirmações de envio restauradas",len(rows))
+    except Exception:
+        log.exception("PATCH 040: não foi possível restaurar confirmações")
