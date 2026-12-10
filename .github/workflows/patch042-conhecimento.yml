@@ -1,0 +1,24 @@
+name: PATCH 042 - Conhecimento real do Discord
+on:
+  pull_request:
+    paths:
+      - "vdr442_ia_conhecimento.py"
+      - "vdr442_assistente.py"
+      - "tests/test_patch042_conhecimento.py"
+      - ".github/workflows/patch042-conhecimento.yml"
+  workflow_dispatch:
+
+jobs:
+  conhecimento:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependencias
+        run: python -m pip install discord.py aiohttp
+      - name: Sintaxe dos modulos
+        run: python -m py_compile vdr442_ia_conhecimento.py vdr442_assistente.py
+      - name: Testes simulados PATCH 042
+        run: python -m unittest discover -s tests -p test_patch042_conhecimento.py -v
