@@ -375,8 +375,74 @@ class ConfirmarEnvio040(discord.ui.View):
         )
 
 
+# ────────────────────────────────────────────────────────────────────────────────
+# FUNÇÕES: registrar_assunto_pendente_041 / recuperar_assunto_pendente_041
+# PATCH 041 — CONTINUAÇÃO SEGURA DE PEDIDOS DE AVISO SEM ASSUNTO
+# ────────────────────────────────────────────────────────────────────────────────
+async def registrar_assunto_pendente_041(pool, mensagem, categoria):
+    async with pool.acquire() as conn:
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS vdr442_ia_assuntos_pendentes_041 (
+                guild_id BIGINT NOT NULL, canal_id BIGINT NOT NULL,
+                proprietario_id BIGINT NOT NULL, categoria TEXT NOT NULL,
+                atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                PRIMARY KEY(guild_id, canal_id, proprietario_id)
+            )
+        """)
+        await conn.execute("""
+            INSERT INTO vdr442_ia_assuntos_pendentes_041
+                (guild_id, canal_id, proprietario_id, categoria)
+            VALUES($1,$2,$3,$4)
+            ON CONFLICT(guild_id,canal_id,proprietario_id)
+            DO UPDATE SET categoria=EXCLUDED.categoria, atualizado_em=NOW()
+        """, mensagem.guild.id, mensagem.channel.id,
+            mensagem.author.id, categoria)
+
+
+async def recuperar_assunto_pendente_041(pool, mensagem, pergunta):
+    """Consome apenas resposta claramente iniciada por 'sobre' ou 'avisando'."""
+    texto = str(pergunta or "").strip()
+    m = re.match(
+        r"(?is)^(?:(?:é|eh)\s+)?(?:sobre|avisando\s+que|"
+        r"o\s+assunto\s+[eé])\s+(.{3,1200})$", texto
+    )
+    if not m:
+        return None
+    async with pool.acquire() as conn:
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS vdr442_ia_assuntos_pendentes_041 (
+                guild_id BIGINT NOT NULL, canal_id BIGINT NOT NULL,
+                proprietario_id BIGINT NOT NULL, categoria TEXT NOT NULL,
+                atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                PRIMARY KEY(guild_id, canal_id, proprietario_id)
+            )
+        """)
+        async with conn.transaction():
+            row = await conn.fetchrow("""
+                DELETE FROM vdr442_ia_assuntos_pendentes_041
+                WHERE guild_id=$1 AND canal_id=$2 AND proprietario_id=$3
+                  AND atualizado_em >= NOW() - INTERVAL '2 minutes'
+                RETURNING categoria
+            """, mensagem.guild.id, mensagem.channel.id, mensagem.author.id)
+    if row is None:
+        return None
+    categoria = row["categoria"]
+    assunto = m.group(1).strip()
+    if categoria == "avisos_gerais" and re.match(
+        r"(?i)^(?:as?\s+)?a[cç][oõ]es\b", assunto
+    ):
+        categoria = "avisos_acoes"
+    return categoria, "", assunto
+
+
 async def executar_envio_inteligente_040(mensagem, bot, pool, pergunta):
     pedido = interpretar_ordem_mensagem_040(pergunta)
+    if (pedido is None and pool is not None and mensagem.guild
+            and eh_proprietario_442(mensagem.author.id)):
+        try:
+            pedido = await recuperar_assunto_pendente_041(pool, mensagem, pergunta)
+        except Exception:
+            log.exception("PATCH 041: falha recuperando continuação de aviso")
     if pedido is None:
         return False
     if not eh_proprietario_442(mensagem.author.id):
@@ -393,8 +459,22 @@ async def executar_envio_inteligente_040(mensagem, bot, pool, pergunta):
         return True
     categoria, destino, assunto = pedido
     if categoria == "sem_assunto" or not assunto:
+        try:
+            tipo_pendente = (
+                "avisos_acoes" if re.search(
+                    r"(?i)\bde\s+a[cç][oõ]es\b", str(pergunta or "")
+                ) else "avisos_gerais"
+            )
+            await registrar_assunto_pendente_041(pool, mensagem, tipo_pendente)
+        except Exception:
+            log.exception("PATCH 041: não foi possível registrar aviso incompleto")
+            await mensagem.reply(
+                "Não consegui guardar o pedido, cria. Manda o aviso com o assunto completo.",
+                allowed_mentions=discord.AllowedMentions.none(), mention_author=False
+            )
+            return True
         await mensagem.reply(
-            "Fechou, cria. Qual é o assunto do aviso? Me fala o tema que eu preparo.",
+            "Fechou, cria. Qual é o assunto do aviso? Responde começando com 'sobre ...'.",
             allowed_mentions=discord.AllowedMentions.none(), mention_author=False
         )
         return True
