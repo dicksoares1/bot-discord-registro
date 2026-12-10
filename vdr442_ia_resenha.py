@@ -1,6 +1,6 @@
 # PATCH 034 — Personalidade de resenha do 442: resposta a provocação direta.
 # Sem marcar outros usuários e sem atingir terceiros, grupos ou informações pessoais.
-import hashlib
+import random
 import re
 
 import discord
@@ -49,11 +49,9 @@ def resposta_resenha_442(pergunta):
         "Vai caçar o que fazer, porra! Enche o saco não, kkkkk.",
         "Tomar no cu, cria. Aqui a resenha é de igual pra igual. 😂",
     )
-    indice = int.from_bytes(
-        hashlib.blake2s(texto.casefold().encode("utf-8"),
-                        digest_size=2).digest(), "big"
-    ) % len(respostas)
-    return respostas[indice]
+    # Import local também permite testar a função de forma isolada.
+    import random
+    return random.choice(respostas)
 
 
 async def responder_provocacao_442(mensagem, pergunta):

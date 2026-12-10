@@ -87,29 +87,51 @@ def embed_anuncio_442(bot):
     return embed
 
 
+# ────────────────────────────────────────────────────────────────────────────────
+# FUNÇÕES: _ativacao_442 / _pergunta_442
+# PATCH 041 — CHAMADA DIRETA, SEM ATIVAÇÃO POR @everyone/@here
+# ────────────────────────────────────────────────────────────────────────────────
 def _ativacao_442(mensagem, usuario_bot):
-    if not mensagem.guild or not usuario_bot or not mensagem.content:
+    """Somente chamado real ao bot, nunca @everyone isolado."""
+    if not mensagem.guild or not usuario_bot:
         return False
-    if usuario_bot.mentioned_in(mensagem):
-        return True
-    # Invocação tradicional do 442, inclusive "oi 442" e "fala 442".
+    texto = str(getattr(mensagem, "content", "") or "")
+    if not texto.strip():
+        return False
+    # mentioned_in() pode considerar menções coletivas; conferir ID exato.
+    if re.search(r"<@!?" + re.escape(str(usuario_bot.id)) + r">", texto):
+        return any(getattr(u, "id", u) == usuario_bot.id
+                   for u in getattr(mensagem, "mentions", ()))
     if re.match(
-        r"(?i)^\s*(?:(?:ei|oi|fala|opa|salve|hey)\s+)?442(?=[\s,.!?;:]|$)",
-        mensagem.content
+        r"(?i)^\s*(?:(?:ei|oi|fala|opa|salve|hey)\s+)?"
+        r"(?:442|vida\s+rasa\s+442|nexo\s+442)(?=[\s,.!?;:]|$)",
+        texto,
     ):
         return True
-    # Também é um chamado quando o 442 está no fim da fala:
-    # "só 18 cápsulas tá doida 442?" — não "442 reais".
-    return bool(re.search(r"(?<!\d)442\s*[?!.]*\s*$", mensagem.content))
+    # Chamado vocativo ao final: "tá doida 442?" e "ô, 442?".
+    # Exige pontuação interrogativa/exclamativa ou vocativo claro.
+    return bool(re.search(
+        r"(?i)(?:\b442\s*[?!]+\s*$|"
+        r"(?:[,!]\s*|\b(?:ei|ô|o|fala|salve)\s+)"
+        r"(?:442|vida\s+rasa\s+442|nexo\s+442)\s*[?!.]*\s*$)",
+        texto,
+    ))
 
 
 def _pergunta_442(mensagem, usuario_bot):
-    texto = re.sub(r"<@!?" + str(usuario_bot.id) + r">", " ", mensagem.content)
+    texto = str(getattr(mensagem, "content", "") or "")
+    texto = re.sub(r"<@!?" + re.escape(str(usuario_bot.id)) + r">", " ", texto)
     texto = re.sub(
-        r"(?i)^\s*(?:(?:ei|oi|fala|opa|salve|hey)\s+)?442(?=[\s,.!?;:]|$)",
-        "", texto
+        r"(?i)^\s*(?:(?:ei|oi|fala|opa|salve|hey)\s+)?"
+        r"(?:442|vida\s+rasa\s+442|nexo\s+442)(?=[\s,.!?;:]|$)",
+        "", texto,
     )
-    texto = re.sub(r"(?<!\d)442\s*[?!.]*\s*$", "", texto)
+    texto = re.sub(
+        r"(?i)(?:\b442\s*[?!]+\s*$|"
+        r"(?:[,!]\s*|\b(?:ei|ô|o|fala|salve)\s+)"
+        r"(?:442|vida\s+rasa\s+442|nexo\s+442)\s*[?!.]*\s*$)",
+        "", texto,
+    )
     return texto.strip(" \t\n,.!?;:")[:1800]
 
 
@@ -326,6 +348,11 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
     if mensagem.author.bot:
         return False
     chamada_explicita = _ativacao_442(mensagem, bot.user)
+    # PATCH 041: menção coletiva nunca conta como continuação implícita.
+    if (getattr(mensagem, "mention_everyone", False)
+            or re.search(r"(?i)@(everyone|here)\b", mensagem.content or "")):
+        if not chamada_explicita:
+            return False
     if not ativacao_continua_442(mensagem, bot.user, chamada_explicita):
         return False
     if mensagem.content.lstrip().startswith(("!","/")):
@@ -628,6 +655,13 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
             sistema += "\nCONTEXTO PRIVADO AUTORIZADO: " + contexto
         if conversa_recente:
             sistema += "\n" + instrucao_historico_442(conversa_recente)
+            sistema += (
+                "\nResponda à pergunta atual usando o assunto REAL da conversa "
+                "recente. Se alguém disser 'pode isso?', identifique o referente "
+                "nas últimas mensagens; se não estiver claro, pergunte o que "
+                "a pessoa quis dizer. Não suponha que ela pediu @everyone, "
+                "uma ação administrativa ou qualquer permissão não citada."
+            )
         conversas=[{"role":"system","content":sistema}]
         conversas.extend(historico[-24:])
         conversas.append({"role":"user","content":pergunta})
