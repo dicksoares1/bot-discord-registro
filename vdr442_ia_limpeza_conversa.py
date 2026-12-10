@@ -28,6 +28,13 @@ ORDEM_CHAT_043 = re.compile(
     r"(?is)^\s*(?:apaga|apague|limpa|limpe|deleta|delete)\s+"
     r"(?:esse|este|o)\s+chat\b"
 )
+# "Apaga essa sala" e ambiguo: nao deve excluir o canal por engano.
+PEDIDO_AMBIGUO_SALA_043 = re.compile(
+    r"(?i)^\\s*(?:apaga|apague|apagar|limpa|limpe|limpar)\\s+"
+    r"(?:(?:essa|esta|esse|este|a|o)\\s+)?(?:sala|canal)"
+    r"(?:\\s+(?:aqui|atual))?[.!?]*\\s*$"
+)
+
 PERGUNTA_043 = re.compile(
     r"(?i)^\s*(?:como|por\s+que|porque|quando|onde|"
     r"seria\s+poss[ií]vel|poderia|d[aá]\s+pra|"
@@ -253,6 +260,14 @@ class ConfirmarLimpezaConversa043(discord.ui.View):
 
 async def solicitar_limpeza_conversa_043(mensagem, bot, pool, pergunta):
     """Solicita com previa, nunca apaga sem clique explicito do proprietario."""
+    if PEDIDO_AMBIGUO_SALA_043.fullmatch(str(pergunta or "").strip()):
+        await mensagem.reply(
+            "Tu quer **limpar as mensagens** ou **excluir o canal inteiro**, cria? "
+            "Pra limpar sem mexer no canal, manda: '442 limpa as mensagens deste chat'.",
+            allowed_mentions=discord.AllowedMentions.none(),
+            mention_author=False,
+        )
+        return True
     pedido = identificar_limpeza_conversa_043(pergunta)
     if pedido is None:
         return False
