@@ -339,27 +339,51 @@ def resposta_direta_ao_bot_442(mensagem, usuario_bot):
     return False
 
 
+# ────────────────────────────────────────────────────────────────────────────────
+# FUNÇÃO: ativacao_continua_442
+# PATCH 041 — RESPOSTA SOMENTE A CONTINUAÇÃO PLAUSÍVEL DA CONVERSA
+# ────────────────────────────────────────────────────────────────────────────────
 def ativacao_continua_442(mensagem, usuario_bot, chamada_explicita):
-    """Só segue conversas que o próprio membro abriu, mesmo no chat geral."""
-    if chamada_explicita:
-        return True
+    """Evita sequestrar conversa geral; mantém follow-ups de quem chamou o 442."""
     if not mensagem.guild or not usuario_bot:
         return False
-    if not str(mensagem.content or "").strip():
+    texto = str(getattr(mensagem, "content", "") or "").strip()
+    if not texto or texto.startswith(("!", "/", ".")):
         return False
-    if str(mensagem.content).lstrip().startswith(("!", "/", ".")):
+    if chamada_explicita:
+        return True
+    if (getattr(mensagem, "mention_everyone", False)
+            or re.search(r"(?i)@(everyone|here)\b", texto)):
         return False
-    # Se o membro responder a OUTRA pessoa, não sequestra a conversa.
+
     referencia = getattr(mensagem, "reference", None)
     respondida = getattr(referencia, "resolved", None) if referencia else None
     if isinstance(respondida, discord.Message):
         if respondida.author.id != usuario_bot.id:
             encerrar_sessao_442(mensagem)
             return False
+        # Reply ao bot é endereçamento explícito, mesmo após expirar a sessão.
         return True
-    # Menções direcionadas a outras pessoas encerram a continuidade implícita.
-    mencoes = getattr(mensagem, "mentions", ())
-    if any(u.id != usuario_bot.id for u in mencoes):
+
+    # Qualquer menção a outra pessoa indica conversa com ela, não com o 442.
+    if any(u.id != usuario_bot.id for u in getattr(mensagem, "mentions", ())):
         encerrar_sessao_442(mensagem)
         return False
-    return sessao_ativa_442(mensagem)
+    if not sessao_ativa_442(mensagem):
+        return False
+
+    # Só seguir perguntas, complementos, confirmações e pedidos conversacionais.
+    # Uma frase solta para outra pessoa não é automaticamente uma ordem ao bot.
+    if "?" in texto:
+        return True
+    if re.match(
+        r"(?i)^(?:sim|não|nao|isso|esse|essa|aquele|aquela|"
+        r"pode|pode\s+sim|faz|faça|manda|avisa|então|entao|"
+        r"mas|e\s+(?:ele|ela|isso|se|qual|quando|como)|"
+        r"sobre|era|quero|explica|me\s+(?:fala|diz|mostra)|"
+        r"continua|beleza|fechou|certo|entendi|"
+        r"o\s+assunto|a\s+mensagem)\b",
+        texto,
+    ):
+        return True
+    return False
