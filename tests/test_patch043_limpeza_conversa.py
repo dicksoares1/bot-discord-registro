@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 from vdr442_ia_limpeza_conversa import (
-    identificar_limpeza_conversa_043, _inicio_periodo_043,
+    identificar_limpeza_conversa_043, PEDIDO_AMBIGUO_SALA_043, _inicio_periodo_043,
     _preservar_043, LIMITE_MENSAGENS_043,
 )
 
@@ -45,6 +45,11 @@ class TestLimpezaConversa043(unittest.TestCase):
                 "limpa esse chat"
             ), ("conversa", "recentes")
         )
+
+    def test_apaga_essa_sala_nao_exclui_o_canal(self):
+        self.assertIsNotNone(PEDIDO_AMBIGUO_SALA_043.fullmatch("apaga essa sala"))
+        self.assertIsNotNone(PEDIDO_AMBIGUO_SALA_043.fullmatch("limpa esse canal"))
+        self.assertIsNone(PEDIDO_AMBIGUO_SALA_043.fullmatch("exclui essa sala"))
 
     def test_nao_confundir_com_remocao_de_sala(self):
         for frase in (
