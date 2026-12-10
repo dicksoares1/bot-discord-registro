@@ -49,6 +49,8 @@ def resposta_resenha_442(pergunta):
         "Vai caçar o que fazer, porra! Enche o saco não, kkkkk.",
         "Tomar no cu, cria. Aqui a resenha é de igual pra igual. 😂",
     )
+    # Import local também permite testar a função de forma isolada.
+    import random
     return random.choice(respostas)
 
 
