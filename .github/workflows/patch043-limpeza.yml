@@ -1,0 +1,24 @@
+name: PATCH 043-B - Limpeza de Conversa
+on:
+  pull_request:
+    paths:
+      - "vdr442_ia_limpeza_conversa.py"
+      - "vdr442_assistente.py"
+      - "tests/test_patch043_limpeza_conversa.py"
+      - ".github/workflows/patch043-limpeza.yml"
+  workflow_dispatch:
+
+jobs:
+  limpeza-conversa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependencias
+        run: python -m pip install discord.py aiohttp
+      - name: Sintaxe dos modulos
+        run: python -m py_compile vdr442_ia_limpeza_conversa.py vdr442_assistente.py
+      - name: Testes de limpeza do proprietario
+        run: python -m unittest discover -s tests -p test_patch043_limpeza_conversa.py -v
