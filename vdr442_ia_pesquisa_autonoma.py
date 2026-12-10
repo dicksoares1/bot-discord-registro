@@ -50,6 +50,12 @@ def _host_publico_043(url):
 
 def _sinal_interno_043(pergunta):
     texto = normalizar_conhecimento_442(pergunta)
+    if re.search(
+        r"\b(?:api|documentacao|erro|bug|python|biblioteca|versao|"
+        r"plugin|como instalar|atualizar|tutorial|site oficial)\b",
+        texto,
+    ):
+        return False
     return bool(re.search(
         r"\b(?:discord|canal|sala|meta|metas|bau|galpao|estoque|"
         r"deposito|divida|cargo|membro|fac|faccao|gerencia|"
