@@ -100,17 +100,20 @@ def _ativacao_442(mensagem, usuario_bot):
         return False
     # mentioned_in() pode considerar menções coletivas; conferir ID exato.
     if re.search(r"<@!?" + re.escape(str(usuario_bot.id)) + r">", texto):
-        return any(u.id == usuario_bot.id for u in getattr(mensagem, "mentions", ()))
+        return any(getattr(u, "id", u) == usuario_bot.id
+                   for u in getattr(mensagem, "mentions", ()))
     if re.match(
         r"(?i)^\s*(?:(?:ei|oi|fala|opa|salve|hey)\s+)?"
         r"(?:442|vida\s+rasa\s+442|nexo\s+442)(?=[\s,.!?;:]|$)",
         texto,
     ):
         return True
-    # Chamado vocativo ao final, não um número citado na conversa.
+    # Chamado vocativo ao final: "tá doida 442?" e "ô, 442?".
+    # Exige pontuação interrogativa/exclamativa ou vocativo claro.
     return bool(re.search(
-        r"(?i)(?:[,!]\s*|\b(?:ei|ô|o|fala|salve)\s+)"
-        r"(?:442|vida\s+rasa\s+442|nexo\s+442)\s*[?!.]*\s*$",
+        r"(?i)(?:\b442\s*[?!]+\s*$|"
+        r"(?:[,!]\s*|\b(?:ei|ô|o|fala|salve)\s+)"
+        r"(?:442|vida\s+rasa\s+442|nexo\s+442)\s*[?!.]*\s*$)",
         texto,
     ))
 
@@ -124,8 +127,9 @@ def _pergunta_442(mensagem, usuario_bot):
         "", texto,
     )
     texto = re.sub(
-        r"(?i)(?:[,!]\s*|\b(?:ei|ô|o|fala|salve)\s+)"
-        r"(?:442|vida\s+rasa\s+442|nexo\s+442)\s*[?!.]*\s*$",
+        r"(?i)(?:\b442\s*[?!]+\s*$|"
+        r"(?:[,!]\s*|\b(?:ei|ô|o|fala|salve)\s+)"
+        r"(?:442|vida\s+rasa\s+442|nexo\s+442)\s*[?!.]*\s*$)",
         "", texto,
     )
     return texto.strip(" \t\n,.!?;:")[:1800]
