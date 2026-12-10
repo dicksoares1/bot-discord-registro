@@ -30,9 +30,9 @@ ORDEM_CHAT_043 = re.compile(
 )
 # "Apaga essa sala" e ambiguo: nao deve excluir o canal por engano.
 PEDIDO_AMBIGUO_SALA_043 = re.compile(
-    r"(?i)^\\s*(?:apaga|apague|apagar|limpa|limpe|limpar)\\s+"
-    r"(?:(?:essa|esta|esse|este|a|o)\\s+)?(?:sala|canal)"
-    r"(?:\\s+(?:aqui|atual))?[.!?]*\\s*$"
+    r"(?i)^\s*(?:apaga|apague|apagar|limpa|limpe|limpar)\s+"
+    r"(?:(?:essa|esta|esse|este|a|o)\s+)?(?:sala|canal)"
+    r"(?:\s+(?:aqui|atual))?[.!?]*\s*$"
 )
 
 PERGUNTA_043 = re.compile(
