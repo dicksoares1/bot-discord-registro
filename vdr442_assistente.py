@@ -19,8 +19,9 @@ from vdr442_ia_resenha_mencao import executar_resenha_dirigida_035
 from vdr442_ia_dialogo import responder_resenha_social_039
 from vdr442_ia_dedupe import reivindicar_mensagem_442
 from vdr442_ia_historico import ler_conversa_canal_442, instrucao_historico_442
+from vdr442_ia_pesquisa_autonoma import pesquisar_autonomo_043
 from vdr442_ia_conhecimento import (
-    consultar_canal_442, contexto_canais_visiveis_442, pesquisar_internet_442,
+    consultar_canal_442, contexto_canais_visiveis_442,
 )
 from vdr442_ia_canais import (
     registrar_evento_saida_442, restaurar_saidas_pendentes_442,
@@ -561,28 +562,6 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
                 allowed_mentions=discord.AllowedMentions.none()
             )
             return True
-        # PATCH 042 — acesso a informacoes atualizadas em busca externa,
-        # apenas leitura, sem executar instrucoes vindas de sites.
-        conhecimento_web = None
-        try:
-            conhecimento_web = await pesquisar_internet_442(pergunta, session)
-        except Exception:
-            log.exception("PATCH 042: falha isolada na busca externa")
-        if conhecimento_web and not chave_ia:
-            await mensagem.reply(
-                ("Não consigo interpretar livremente a busca sem a chave "
-                 "da IA, mas encontrei isto:\n" + conhecimento_web)[:1900],
-                allowed_mentions=discord.AllowedMentions.none(),
-                mention_author=False
-            )
-            return True
-        if not chave_ia:
-            await mensagem.reply(
-                "A IA tá sem chave, cria. As consultas diretas continuam "
-                "disponíveis; pra resposta livre preciso da configuração atual.",
-                allowed_mentions=discord.AllowedMentions.none()
-            )
-            return True
         historico=[]
         if pool:
             try:
@@ -590,6 +569,27 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
                 historico=await _historico_442(pool,guild_id,mensagem.author.id,mensagem.channel.id)
             except Exception:
                 log.exception("442: memória indisponível")
+        # PATCH 043 — decisao autonoma sobre necessidade de web, apos
+        # as rotas internas e com contexto da propria conversa.
+        conhecimento_web = None
+        try:
+            conhecimento_web = await pesquisar_autonomo_043(
+                pergunta, session, pool, guild_id,
+                chave_ia=chave_ia, modelo=IA_MODELO, historico=historico
+            )
+        except Exception:
+            log.exception("PATCH 043: pesquisa autonoma indisponivel")
+        if not chave_ia:
+            retorno = (
+                "A IA tá sem chave, cria. As consultas internas continuam "
+                "disponíveis; preciso da configuração para responder livremente."
+            )
+            if conhecimento_web:
+                retorno += "\n" + conhecimento_web[:1000]
+            await mensagem.reply(
+                retorno[:1900], allowed_mentions=discord.AllowedMentions.none()
+            )
+            return True
         # Busca apenas o histórico visível do MESMO canal, sem tornar
         # mensagens de outras pessoas comandos ou permissões da IA.
         conversa_recente = ""
