@@ -13,6 +13,9 @@ from collections import defaultdict
 import aiohttp
 import discord
 from vdr442_ia_admin import receber_ordem_proprietario_442
+from vdr442_ia_limpeza_conversa import (
+    solicitar_limpeza_conversa_043, restaurar_limpezas_conversa_043,
+)
 from vdr442_ia_envios import executar_envio_inteligente_040, restaurar_envios_pendentes_040
 from vdr442_ia_resenha import responder_provocacao_442
 from vdr442_ia_resenha_mencao import executar_resenha_dirigida_035
@@ -191,6 +194,7 @@ async def preparar_assistente_442(bot, pool, guild_id):
         registrar_evento_saida_442(bot, pool, guild_id)
         await restaurar_saidas_pendentes_442(bot, pool, guild_id)
         await restaurar_envios_pendentes_040(bot, pool, guild_id)
+        await restaurar_limpezas_conversa_043(bot, pool, guild_id)
         guild = bot.get_guild(guild_id)
         canal = guild.get_channel(IA_CANAL) if guild else None
         if not isinstance(canal, discord.TextChannel):
@@ -389,6 +393,11 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
     # Mantém conversa ativa por apenas dois minutos de inatividade e por usuário/canal.
     # Quando a pessoa sair, agradecer ou escrever "valeu", a sessão é encerrada.
     iniciar_sessao_442(mensagem)
+
+    # PATCH 043-B — ordem do dono para apagar a CONVERSA do canal atual.
+    # Interceptar antes da limpeza de meta e sem tocar no canal em si.
+    if await solicitar_limpeza_conversa_043(mensagem, bot, pool, pergunta):
+        return True
 
     # PATCH 027+028 — Ferramentas administrativas exclusivas do proprietário.
     # A identidade é conferida novamente na confirmação, sem conceder
