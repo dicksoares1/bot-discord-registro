@@ -1,0 +1,21 @@
+name: PATCH 044 - Modalidade Dinamica do Painel V2
+on:
+  pull_request:
+    paths:
+      - "bot.py"
+      - "tests/test_patch044_meta_v2.py"
+      - ".github/workflows/patch044-meta-v2.yml"
+  workflow_dispatch:
+
+jobs:
+  validar-meta-v2:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compilar bot
+        run: python -m py_compile bot.py
+      - name: Testar visibilidade e regras
+        run: python -m unittest discover -s tests -p test_patch044_meta_v2.py -v

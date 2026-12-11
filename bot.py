@@ -22470,6 +22470,51 @@ class MecanicoView(discord.ui.View):
 # ────────────────────────────────────────────────────────────────────────────────
 # FUNÇÃO: _v2_montar_container — PATCH 014 / V8.14.0 (SOMENTE VISUAL)
 # ────────────────────────────────────────────────────────────────────────────────
+# ────────────────────────────────────────────────────────────────────────────────
+# FUNÇÃO: _v2_modalidades_ativas_meta — PATCH 044
+# Preserva a regra por cargo e respeita a semana global.
+# ────────────────────────────────────────────────────────────────────────────────
+def _v2_modalidades_ativas_meta(regra, tipo_semana):
+    regra = regra or {}
+    tipo = str(regra.get('tipo') or '').strip().lower()
+    semana = str(tipo_semana or '').strip().lower()
+    if regra.get('isento') or regra.get('is_isento_lideranca'):
+        return (semana != 'polvora', semana == 'polvora')
+    if tipo == 'polvora':
+        return False, True
+    if tipo == 'dinheiro':
+        return True, False
+    if tipo == 'ambos':
+        return True, True
+    if tipo in ('soldado', 'acoes'):
+        return True, False
+    return (semana != 'polvora', semana == 'polvora')
+
+
+# ────────────────────────────────────────────────────────────────────────────────
+# FUNÇÃO: _v2_deposito_modalidade_permitida — PATCH 044
+# Consulta regra atual antes de abrir modal e antes do envio da solicitação.
+# ────────────────────────────────────────────────────────────────────────────────
+async def _v2_deposito_modalidade_permitida(user_id, modalidade):
+    if modalidade not in ('dinheiro', 'polvora'):
+        return False
+    try:
+        guild = bot.get_guild(GUILD_ID)
+        membro = guild.get_member(int(user_id)) if guild else None
+        if membro is None or await get_pool() is None:
+            return False
+        regra = await obter_regra_meta_membro(membro)
+        if not regra:
+            return False
+        dinheiro, polvora = _v2_modalidades_ativas_meta(
+            regra, await buscar_tipo_meta_semana()
+        )
+        return dinheiro if modalidade == 'dinheiro' else polvora
+    except Exception:
+        logger.exception('❌ PATCH 044: erro validando modalidade de %s', user_id)
+        return False
+
+
 async def _v2_montar_container(user_id):
     """Painel de metas V2: layout MALTA, com barras verdes NATIVAS em texto.
 
@@ -22500,6 +22545,9 @@ async def _v2_montar_container(user_id):
         isento = bool(regra.get('isento') or regra.get('is_isento_lideranca'))
         tipo_semana = await buscar_tipo_meta_semana()
         tipo_regra = regra.get('tipo')
+        mostrar_dinheiro, mostrar_polvora = _v2_modalidades_ativas_meta(
+            regra, tipo_semana
+        )
         meta_dinheiro = int(regra.get('meta_dinheiro') or 0)
         meta_polvora = int(regra.get('meta_polvora') or 0)
         meta_acoes = int(regra.get('meta_acoes') or 0)
@@ -22597,13 +22645,17 @@ async def _v2_montar_container(user_id):
         container.add_item(discord.ui.TextDisplay(f'### 🎯 META DESTA SEMANA: {rotulo_semana}'))
         container.add_item(discord.ui.Separator())
 
-        container.add_item(discord.ui.TextDisplay(secao(
-            '💰 META DE DINHEIRO', dinheiro, alvo_dinheiro, 'dinheiro',
-            contribuicao_voluntaria=isento)))
-        container.add_item(discord.ui.Separator())
-        container.add_item(discord.ui.TextDisplay(secao(
-            '🧨 META DE PÓLVORA', polvora, alvo_polvora, 'polvora',
-            contribuicao_voluntaria=isento)))
+        # PATCH 044: mostra somente a modalidade ativa, mantendo o visual V2.
+        if mostrar_dinheiro:
+            container.add_item(discord.ui.TextDisplay(secao(
+                '💰 META DE DINHEIRO', dinheiro, alvo_dinheiro, 'dinheiro',
+                contribuicao_voluntaria=isento)))
+        if mostrar_polvora:
+            if mostrar_dinheiro:
+                container.add_item(discord.ui.Separator())
+            container.add_item(discord.ui.TextDisplay(secao(
+                '🧨 META DE PÓLVORA', polvora, alvo_polvora, 'polvora',
+                contribuicao_voluntaria=isento)))
 
         # Conteúdo coletivo permanece adicional e só aparece para a regra real.
         if mostrar_coletiva:
@@ -22639,12 +22691,16 @@ async def _v2_montar_container(user_id):
         container.add_item(discord.ui.Separator())
         container.add_item(discord.ui.TextDisplay(f'### 📊 STATUS\n**{status}**'))
 
-        if dividas['dinheiro'] > 0 or dividas['polvora'] > 0:
+        # Mantém as dívidas antigas no banco: oculta apenas a modalidade
+        # não ativa deste painel, sem excluir ou recalcular nenhum registro.
+        dinheiro_divida = mostrar_dinheiro and dividas['dinheiro'] > 0
+        polvora_divida = mostrar_polvora and dividas['polvora'] > 0
+        if dinheiro_divida or polvora_divida:
             container.add_item(discord.ui.Separator())
             texto_div = ''
-            if dividas['dinheiro'] > 0:
+            if dinheiro_divida:
                 texto_div += f"💰 Dinheiro: **{formatar_dinheiro(dividas['dinheiro'])}**\n"
-            if dividas['polvora'] > 0:
+            if polvora_divida:
                 texto_div += f"🧨 Pólvora: **{fmt_num(dividas['polvora'])}** unidades\n"
             container.add_item(discord.ui.TextDisplay(f'### 🚨 DÍVIDAS PENDENTES\n{texto_div}'))
         container.add_item(discord.ui.Separator())
@@ -22654,6 +22710,8 @@ async def _v2_montar_container(user_id):
             'is_soldado': CARGO_SOLDADO_ID in [r.id for r in membro.roles],
             'is_mecanico': CARGO_MECANICO_ID in [r.id for r in membro.roles],
             'is_isento': isento,
+            'mostrar_dinheiro': mostrar_dinheiro,
+            'mostrar_polvora': mostrar_polvora,
             'ponto_ativo': None,
         }
         return container, cargos_info
@@ -22684,15 +22742,19 @@ class V2MetaView(discord.ui.LayoutView):
         self.add_item(container)
 
         row1 = discord.ui.ActionRow()
-        btn_add_din = discord.ui.Button(label='Adicionar Dinheiro', emoji='💰',
-            style=discord.ButtonStyle.success, custom_id=f'v2_add_din_{user_id}')
-        btn_add_din.callback = self._add_dinheiro
-        row1.add_item(btn_add_din)
-        btn_add_pol = discord.ui.Button(label='Adicionar Pólvora', emoji='🧨',
-            style=discord.ButtonStyle.success, custom_id=f'v2_add_pol_{user_id}')
-        btn_add_pol.callback = self._add_polvora
-        row1.add_item(btn_add_pol)
-        self.add_item(row1)
+        # PATCH 044: sem menus novos; somente botão da regra ativa.
+        if cargos_info.get('mostrar_dinheiro', False):
+            btn_add_din = discord.ui.Button(label='Adicionar Dinheiro Sujo', emoji='💰',
+                style=discord.ButtonStyle.success, custom_id=f'v2_add_din_{user_id}')
+            btn_add_din.callback = self._add_dinheiro
+            row1.add_item(btn_add_din)
+        if cargos_info.get('mostrar_polvora', False):
+            btn_add_pol = discord.ui.Button(label='Adicionar Pólvora', emoji='🧨',
+                style=discord.ButtonStyle.success, custom_id=f'v2_add_pol_{user_id}')
+            btn_add_pol.callback = self._add_polvora
+            row1.add_item(btn_add_pol)
+        if cargos_info.get('mostrar_dinheiro') or cargos_info.get('mostrar_polvora'):
+            self.add_item(row1)
 
         row2 = discord.ui.ActionRow()
         btn_edit_meta = discord.ui.Button(label='Editar Meta', emoji='✏️',
@@ -22755,6 +22817,14 @@ class V2MetaView(discord.ui.LayoutView):
             )
             return
 
+        if not await _v2_deposito_modalidade_permitida(self.user_id, 'dinheiro'):
+            await vdr_enviar_resposta(interaction,
+                "❌ A regra atual não permite depósito de dinheiro sujo. "
+                "Use o botão ativo no painel.",
+                ephemeral=True
+            )
+            return
+
         await interaction.response.send_modal(
             AdicionarDinheiroModal(self.user_id)
         )
@@ -22788,6 +22858,14 @@ class V2MetaView(discord.ui.LayoutView):
         if not meta:
             await vdr_enviar_resposta(interaction,
                 "❌ Meta não encontrada!",
+                ephemeral=True
+            )
+            return
+
+        if not await _v2_deposito_modalidade_permitida(self.user_id, 'polvora'):
+            await vdr_enviar_resposta(interaction,
+                "❌ A regra atual não permite depósito de pólvora. "
+                "Use o botão ativo no painel.",
                 ephemeral=True
             )
             return
@@ -23545,6 +23623,20 @@ class AdicionarDinheiroModal(discord.ui.Modal, title="💰 Adicionar Dinheiro Su
     # ────────────────────────────────────────────────────────────────────────────────
     async def on_submit(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
+        # PATCH 044: impede formulário antigo de gravar depósito após
+        # alteração da modalidade da semana.
+        if not await _v2_deposito_modalidade_permitida(self.user_id, 'dinheiro'):
+            return await vdr_enviar_followup(
+                interaction, "❌ A modalidade mudou. Nenhum depósito registrado.",
+                ephemeral=True
+            )
+        if (str(interaction.user.id) != str(self.user_id)
+                and not any(c.id == CARGO_01_ID
+                            for c in getattr(interaction.user, 'roles', []))):
+            return await vdr_enviar_followup(
+                interaction, "❌ Sem permissão para depositar por este membro.",
+                ephemeral=True
+            )
         v = safe_int(self.quantidade.value)
         if v <= 0: return await vdr_enviar_followup(interaction,"❌ Valor inválido.", ephemeral=True)
         
@@ -23580,6 +23672,20 @@ class AdicionarPolvoraModal(discord.ui.Modal, title="🧨 Adicionar Pólvora"):
     # ────────────────────────────────────────────────────────────────────────────────
     async def on_submit(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
+        # PATCH 044: impede formulário antigo de gravar depósito após
+        # alteração da modalidade da semana.
+        if not await _v2_deposito_modalidade_permitida(self.user_id, 'polvora'):
+            return await vdr_enviar_followup(
+                interaction, "❌ A modalidade mudou. Nenhum depósito registrado.",
+                ephemeral=True
+            )
+        if (str(interaction.user.id) != str(self.user_id)
+                and not any(c.id == CARGO_01_ID
+                            for c in getattr(interaction.user, 'roles', []))):
+            return await vdr_enviar_followup(
+                interaction, "❌ Sem permissão para depositar por este membro.",
+                ephemeral=True
+            )
         v = safe_int(self.quantidade.value)
         if v <= 0: return await vdr_enviar_followup(interaction,"❌ Quantidade inválida.", ephemeral=True)
         
