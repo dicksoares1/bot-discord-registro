@@ -11,7 +11,8 @@ PROVOCACAO_442 = re.compile(
     r"(?i)(?:"
     r"\b(?:vai|v[aá])\s+(?:tomar\s+no\s+cu|se\s+f[ou]der|"
     r"(?:pra|para\s+a|pa)\s+porra|pra\s+puta\s+que\s+pariu)\b|"
-    r"\b(?:vtnc|vsf|tmnc|vai\s+te\s+f[ou]der)\b|"
+    r"\b(?:vtnc|vsf|tmnc|vai\s+te\s+f[ou]der|"
+    r"vai\s+se\s+ferrar|filh[oa]\s+da\s+puta)\b|"
     r"\b(?:bot|rob[oô]|442|ia)\b.{0,45}"
     r"\b(?:burro|in[uú]til|lixo|merda|ot[aá]rio|idiota|"
     r"fraco|ruim\s+pra\s+caralho|"
@@ -48,6 +49,8 @@ def resposta_resenha_442(pergunta):
         "Vai se foder tu também, caralho. Tá achando que eu sou teu funcionário? 😂",
         "Vai caçar o que fazer, porra! Enche o saco não, kkkkk.",
         "Tomar no cu, cria. Aqui a resenha é de igual pra igual. 😂",
+        "Ô cria, tu tá achando que eu sou cone? Vai se ferrar, porra! Kkkkk.",
+        "Tá maluco, parceiro? Vai pra porra tu também! Kkkkk.",
     )
     # Import local também permite testar a função de forma isolada.
     import random
