@@ -145,11 +145,10 @@ class TestResenhaAsync047(unittest.IsolatedAsyncioTestCase):
     async def test_resenha_de_ponta_a_ponta(self):
         msg, membro = mensagem_fake()
         class FakeTextChannel:
-            pass
+            def permissions_for(self, user):
+                return SimpleNamespace(view_channel=True)
         # Classe falsa para testar a checagem sem conectar ao Discord.
-        fake = type("FakeTextChannel", (), {
-            "permissions_for": lambda self, user: SimpleNamespace(view_channel=True)
-        })()
+        fake = FakeTextChannel()
         msg.channel = fake
         with patch.object(mod.discord, "TextChannel", FakeTextChannel):
             with patch.object(mod.discord, "Thread", FakeTextChannel):
