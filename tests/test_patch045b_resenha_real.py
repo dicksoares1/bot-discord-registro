@@ -119,6 +119,11 @@ class TestParser045B(TestCase):
 
 
 class TestRotaDiscordReal045B(IsolatedAsyncioTestCase):
+    def setUp(self):
+        # Cada teste simula uma nova solicitação; cooldown do processo
+        # não deve contaminar a execução de outro teste independente.
+        resenha._ultimos_pings_035.clear()
+
     async def test_executa_resenha_e_mention_real_sem_groq(self):
         mensagem, membro = mensagem_falsa(
             f"442 MANDA O <@{ID_ALVO}> SE FERRAR!"
