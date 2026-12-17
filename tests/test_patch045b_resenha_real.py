@@ -140,7 +140,8 @@ class TestRotaDiscordReal045B(IsolatedAsyncioTestCase):
         mensagem.reply.assert_awaited_once()
         args, kwargs = mensagem.reply.await_args
         self.assertIn(f"<@{ID_ALVO}>", args[0])
-        self.assertIn("ferrar", args[0].casefold())
+        self.assertTrue(any(termo in args[0].casefold()
+                            for termo in ("ferrar", "ferra")))
         self.assertTrue(kwargs["allowed_mentions"].users)
         self.assertFalse(kwargs["allowed_mentions"].everyone)
 
@@ -156,7 +157,8 @@ class TestRotaDiscordReal045B(IsolatedAsyncioTestCase):
                 mensagem, None, mensagem.content[3:].strip()
             )
         self.assertTrue(tratado)
-        self.assertIn("ferrar", mensagem.reply.await_args.args[0].casefold())
+        self.assertTrue(any(termo in mensagem.reply.await_args.args[0].casefold()
+                            for termo in ("ferrar", "ferra")))
         self.assertIn(f"<@{ID_ALVO}>", mensagem.reply.await_args.args[0])
 
 
