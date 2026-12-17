@@ -14693,6 +14693,201 @@ class StatusView(discord.ui.View):
 # ────────────────────────────────────────────────────────────────────────────────
 # CLASSE: VendaModal
 # ────────────────────────────────────────────────────────────────────────────────
+# ────────────────────────────────────────────────────────────────────────────────
+# PATCH 046 — SISTEMA DE VENDAS: QUOTAS DIÁRIAS GLOBAIS PT / SUB
+# ────────────────────────────────────────────────────────────────────────────────
+from vdr442_ia_admin import eh_proprietario_442
+
+
+# ────────────────────────────────────────────────────────────────────────────────
+# FUNÇÃO: buscar_limites_diarios_municao_v846
+# ────────────────────────────────────────────────────────────────────────────────
+async def buscar_limites_diarios_municao_v846():
+    """Valores globais no PostgreSQL; falha fechada se o banco estiver offline.
+
+    A configuração não depende do dia da semana nem de cache de processo.
+    """
+    pool = await get_pool()
+    if pool is None:
+        raise RuntimeError("PostgreSQL indisponível para consultar limite diário")
+    async with pool.acquire() as conn:
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS vendas_limites_diarios_v846 (
+                id SMALLINT PRIMARY KEY CHECK (id = 1),
+                pt_diario BIGINT NOT NULL CHECK (pt_diario BETWEEN 1 AND 1000000000),
+                sub_diario BIGINT NOT NULL CHECK (sub_diario BETWEEN 1 AND 1000000000),
+                alterado_por BIGINT,
+                alterado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+        await conn.execute("""
+            INSERT INTO vendas_limites_diarios_v846 (id, pt_diario, sub_diario)
+            VALUES (1, 8000, 8000)
+            ON CONFLICT (id) DO NOTHING
+        """)
+        linha = await conn.fetchrow("""
+            SELECT pt_diario, sub_diario
+            FROM vendas_limites_diarios_v846 WHERE id=1
+        """)
+    if not linha:
+        raise RuntimeError("Não foi possível consultar limites diários")
+    return int(linha["pt_diario"]), int(linha["sub_diario"])
+
+
+# ────────────────────────────────────────────────────────────────────────────────
+# FUNÇÃO: salvar_limites_diarios_municao_v846
+# ────────────────────────────────────────────────────────────────────────────────
+async def salvar_limites_diarios_municao_v846(pt_diario, sub_diario, autor_id):
+    """Alteração atômica pelo proprietário, sem alterar pedidos existentes."""
+    if not eh_proprietario_442(autor_id):
+        raise PermissionError("Somente proprietário pode alterar as cotas globais")
+    pt, sub = int(pt_diario), int(sub_diario)
+    if not (1 <= pt <= 1000000000 and 1 <= sub <= 1000000000):
+        raise ValueError("Informe valores entre 1 e 1.000.000.000")
+    await buscar_limites_diarios_municao_v846()
+    pool = await get_pool()
+    if pool is None:
+        raise RuntimeError("PostgreSQL indisponível")
+    async with pool.acquire() as conn:
+        await conn.execute("""
+            UPDATE vendas_limites_diarios_v846
+            SET pt_diario=$1, sub_diario=$2, alterado_por=$3, alterado_em=NOW()
+            WHERE id=1
+        """, pt, sub, int(autor_id))
+    logger.info(
+        "PATCH 046: limite diário alterado por %s: PT=%s SUB=%s",
+        autor_id, pt, sub
+    )
+    return pt, sub
+
+
+# ────────────────────────────────────────────────────────────────────────────────
+# FUNÇÃO: montar_entregas_diarias_municao_v846
+# ────────────────────────────────────────────────────────────────────────────────
+def montar_entregas_diarias_municao_v846(pt, sub, data_inicial, limite_pt, limite_sub):
+    """Uma entrega por data, PT e SUB independentes; sem sexta dobrada.
+
+    Não truncar pedidos grandes silenciosamente. Até 1000 etapas são aceitas
+    para respeitar o mecanismo de entregas parceladas existente.
+    """
+    pt, sub = int(pt), int(sub)
+    limite_pt, limite_sub = int(limite_pt), int(limite_sub)
+    if min(pt, sub) < 0 or (pt + sub) <= 0:
+        raise ValueError("Quantidade de venda inválida")
+    if min(limite_pt, limite_sub) < 1:
+        raise ValueError("Limites diários inválidos")
+    dias_pt = (pt + limite_pt - 1) // limite_pt
+    dias_sub = (sub + limite_sub - 1) // limite_sub
+    total_dias = max(dias_pt, dias_sub)
+    if total_dias > 1000:
+        raise ValueError(
+            "A venda precisa de mais de 1.000 datas de entrega. "
+            "Aumente o limite diário ou divida a venda em pedidos distintos."
+        )
+    restante_pt, restante_sub = pt, sub
+    entregas = []
+    for indice in range(total_dias):
+        data = data_inicial + timedelta(days=indice)
+        qtd_pt = min(limite_pt, restante_pt)
+        qtd_sub = min(limite_sub, restante_sub)
+        entregas.append({
+            "data": data.strftime("%d/%m/%Y"),
+            "data_iso": data.isoformat(),
+            "pt": qtd_pt,
+            "sub": qtd_sub,
+            "cotas": 1,
+            "cota_inicio": indice + 1,
+            "cota_fim": indice + 1,
+        })
+        restante_pt -= qtd_pt
+        restante_sub -= qtd_sub
+    if restante_pt or restante_sub:
+        raise RuntimeError("Inconsistência ao distribuir entregas")
+    return entregas
+
+
+# ────────────────────────────────────────────────────────────────────────────────
+# CLASSE: EditarLimiteDiarioMunicaoModalV846
+# ────────────────────────────────────────────────────────────────────────────────
+class EditarLimiteDiarioMunicaoModalV846(
+    discord.ui.Modal, title="🔫 Limites Diários Globais de Munição"
+):
+    def __init__(self, pt_atual, sub_atual):
+        super().__init__(timeout=300)
+        self.pt_diario = discord.ui.TextInput(
+            label="🔫 PT por dia (unidades)",
+            placeholder="Ex.: 5000, 10000, 15000, 20000",
+            default=str(pt_atual), required=True, max_length=10
+        )
+        self.sub_diario = discord.ui.TextInput(
+            label="🔫 SUB por dia (unidades)",
+            placeholder="Ex.: 5000, 10000, 15000, 20000",
+            default=str(sub_atual), required=True, max_length=10
+        )
+        self.add_item(self.pt_diario)
+        self.add_item(self.sub_diario)
+
+    # ────────────────────────────────────────────────────────────────────────────
+    # MÉTODO COMPLETO: on_submit
+    # ────────────────────────────────────────────────────────────────────────────
+    async def on_submit(self, interaction: discord.Interaction):
+        if not eh_proprietario_442(interaction.user.id):
+            await interaction.response.send_message(
+                "❌ Só o proprietário pode alterar os limites diários.",
+                ephemeral=True
+            )
+            return
+        try:
+            pt_texto = self.pt_diario.value.strip()
+            sub_texto = self.sub_diario.value.strip()
+            if not (pt_texto.isdecimal() and sub_texto.isdecimal()):
+                raise ValueError("Digite números inteiros positivos.")
+            pt, sub = int(pt_texto), int(sub_texto)
+            if not (1 <= pt <= 1000000000 and 1 <= sub <= 1000000000):
+                raise ValueError("Informe de 1 até 1.000.000.000 unidades.")
+        except ValueError as erro:
+            await interaction.response.send_message(
+                f"❌ Valores inválidos: {erro}", ephemeral=True
+            )
+            return
+
+        await interaction.response.defer(ephemeral=True)
+        try:
+            await salvar_limites_diarios_municao_v846(
+                pt, sub, interaction.user.id
+            )
+        except Exception:
+            logger.exception("PATCH 046: falha salvando limites diários")
+            await vdr_enviar_followup(
+                interaction,
+                "❌ Não consegui gravar os limites no banco. Nada foi alterado.",
+                ephemeral=True
+            )
+            return
+
+        try:
+            await enviar_painel_vendas()
+        except Exception:
+            logger.exception("PATCH 046: limites salvos, falha atualizando painel")
+            await vdr_enviar_followup(
+                interaction,
+                "✅ Limites salvos, mas não consegui atualizar o painel agora. "
+                "Use Atualizar Estoque para atualizar a exibição.",
+                ephemeral=True
+            )
+            return
+
+        await vdr_enviar_followup(
+            interaction,
+            f"✅ Limites globais atualizados!\n"
+            f"🔫 **PT:** {fmt_num(pt)} unidades/dia\n"
+            f"🔫 **SUB:** {fmt_num(sub)} unidades/dia\n"
+            "📅 Mesma quantidade todos os dias, inclusive sexta-feira.\n"
+            "📦 Somente novos pedidos usam os limites; os anteriores não mudam.",
+            ephemeral=True
+        )
+
+
 class VendaModal(discord.ui.Modal, title="🧮 Registro de Venda"):
     organizacao = discord.ui.TextInput(label="🏷️ Organização", placeholder="Ex: VDR, POLICIA, MAFIA", required=True, max_length=50)
     data_entrega = discord.ui.TextInput(label="📅 Data da 1ª Entrega", placeholder="Ex: 06/11/2026", required=True, max_length=10)
@@ -14720,43 +14915,33 @@ class VendaModal(discord.ui.Modal, title="🧮 Registro de Venda"):
         except ValueError:
             await vdr_enviar_followup(interaction,"❌ Data inválida! Use o formato DD/MM/AAAA.", ephemeral=True); return
 
+        # ─── PATCH 046: LIMITE GLOBAL DINÂMICO POR MODALIDADE ───
+        # Consulta PostgreSQL em cada venda; sexta não dobra e nenhum
+        # pedido antigo é alterado. Falhas bloqueiam gravação da venda.
+        try:
+            limite_pt, limite_sub = await buscar_limites_diarios_municao_v846()
+            entregas_lista = montar_entregas_diarias_municao_v846(
+                pt, sub, data_inicial_dt, limite_pt, limite_sub
+            )
+        except ValueError as erro:
+            await vdr_enviar_followup(
+                interaction, f"❌ {erro}", ephemeral=True
+            )
+            return
+        except Exception:
+            logger.exception("PATCH 046: falha calculando limites da venda")
+            await vdr_enviar_followup(
+                interaction,
+                "❌ Não consegui consultar a quantidade diária global. "
+                "A venda não foi registrada.",
+                ephemeral=True
+            )
+            return
+
+        numero_pedido = await proximo_pedido()
+        num_entregas = len(entregas_lista)
         org_nome = self.organizacao.value.strip().upper()
         config = ORGANIZACOES_CONFIG.get(org_nome, {"emoji": "🏷️", "cor": 0x1e3a8a})
-        numero_pedido = await proximo_pedido()
-
-        # ─── CÁLCULO AUTOMÁTICO DE DATAS ───
-        current_date = data_inicial_dt
-        pt_rest, sub_rest = pt, sub
-        entregas_lista = []
-        
-        while pt_rest > 0 or sub_rest > 0:
-            is_friday = (current_date.weekday() == 4)
-            limite_diario = 16000 if is_friday else 8000
-            
-            p_envio = min(limite_diario, pt_rest)
-            s_envio = min(limite_diario, sub_rest)
-            
-            # PATCH 006-A: sexta vale duas cotas quando há quantidade acima de 8.000.
-            # Uma única entrega física poderá cumprir duas posições lógicas.
-            cotas_nesta_entrega = 2 if is_friday and max(p_envio, s_envio) > 8000 else 1
-            inicio_cota = 1 + sum(item.get("cotas", 1) for item in entregas_lista)
-            entregas_lista.append({
-                "data": current_date.strftime("%d/%m/%Y"),
-                "data_iso": current_date.isoformat(),
-                "pt": p_envio,
-                "sub": s_envio,
-                "cotas": cotas_nesta_entrega,
-                "cota_inicio": inicio_cota,
-                "cota_fim": inicio_cota + cotas_nesta_entrega - 1
-            })
-            
-            pt_rest -= p_envio
-            sub_rest -= s_envio
-            current_date += timedelta(days=1)
-            if len(entregas_lista) > 50: break
-
-        # Contagem lógica; a quantidade de cards físicos pode ser menor.
-        num_entregas = sum(item["cotas"] for item in entregas_lista)
         entregas_json = json.dumps(entregas_lista)
         total = (pt * 50) + (sub * 90)
         
@@ -15049,6 +15234,37 @@ class CalculadoraView(discord.ui.View):
     async def registrar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if interaction.response.is_done(): return
         await interaction.response.send_modal(VendaModal())
+
+    # ────────────────────────────────────────────────────────────────────────────
+    # MÉTODO COMPLETO: editar_limites_diarios — PATCH 046
+    # ────────────────────────────────────────────────────────────────────────────
+    @discord.ui.button(
+        label="🔫 Editar Quantidade Diária Global",
+        style=discord.ButtonStyle.secondary,
+        custom_id="calc_v846_editar_limites_diarios",
+        row=3
+    )
+    async def editar_limites_diarios(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ):
+        if not eh_proprietario_442(interaction.user.id):
+            await interaction.response.send_message(
+                "❌ Apenas o proprietário pode editar as quantidades globais.",
+                ephemeral=True
+            )
+            return
+        try:
+            pt, sub = await buscar_limites_diarios_municao_v846()
+        except Exception:
+            logger.exception("PATCH 046: falha consultando limites no botão")
+            await interaction.response.send_message(
+                "❌ Banco indisponível. Não consegui abrir a configuração.",
+                ephemeral=True
+            )
+            return
+        await interaction.response.send_modal(
+            EditarLimiteDiarioMunicaoModalV846(pt, sub)
+        )
 
     # ────────────────────────────────────────────────────────────────────────────────
     # MÉTODO: atualizar_estoque
@@ -15718,11 +15934,32 @@ async def enviar_painel_vendas():
     if len(comissoes_texto) > 1024:
         comissoes_texto = comissoes_texto[:950].rsplit('\n', 1)[0] + '\n… mais comissões no relatório.'
     embed.add_field(name='💸  COMISSÕES A PAGAR  •  5%', value=comissoes_texto, inline=False)
+    try:
+        limite_pt, limite_sub = await buscar_limites_diarios_municao_v846()
+        texto_limites = (
+            f'**PT:** {fmt_num(limite_pt)} unidades/dia\n'
+            f'**SUB:** {fmt_num(limite_sub)} unidades/dia\n'
+            '📅 A mesma quantidade todos os dias, **inclusive sexta-feira**.\n'
+            'O novo limite vale apenas para novos pedidos.'
+        )
+    except Exception:
+        logger.exception("PATCH 046: falha exibindo configuração diária")
+        texto_limites = (
+            '⚠️ Limites temporariamente indisponíveis no banco. '
+            'Novas vendas dependem da recuperação da configuração.'
+        )
     embed.add_field(
-        name='📦  ENTREGAS PARCELADAS',
-        value=('Pedidos acima de **8.000 munições** continuam divididos '
-               'automaticamente. Cada etapa mantém o fluxo de entrega e pagamento configurado.'),
-        inline=False)
+        name='🔫  QUANTIDADES DIÁRIAS GLOBAIS',
+        value=texto_limites, inline=False
+    )
+    embed.add_field(
+        name='📦  ENTREGAS PROGRAMADAS',
+        value=(
+            'Cada novo pedido é dividido em datas com os limites globais '
+            'de PT e SUB. Os cards e pagamentos seguem o fluxo existente.'
+        ),
+        inline=False
+    )
     vdr_next_painel(embed, 'COMERCIAL • VENDAS', VDRNext.VERDE)
     view = CalculadoraView()
     await enviar_ou_atualizar_painel('painel_vendas', CANAL_VENDAS_ID, embed, view)
