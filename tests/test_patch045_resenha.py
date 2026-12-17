@@ -4,6 +4,7 @@ import pathlib
 import unittest
 
 import discord
+from vdr442_ia_resenha import resposta_resenha_442
 from vdr442_ia_resenha_mencao import (
     interpretar_resenha_035, interpretar_resenha_contextual_045,
     texto_resenha_contextual_045,
@@ -59,6 +60,18 @@ class TestPatch045(unittest.TestCase):
             self.assertIn("Leon", texto)
             self.assertNotIn("não posso ajudar", texto.casefold())
             self.assertNotIn("desculpa", texto.casefold())
+
+    def test_provocacoes_diretas_do_print(self):
+        for frase in (
+            "filho da puta eu te criei, tem que obedecer",
+            "442 vai se ferrar",
+            "442 tu é um bot burro",
+        ):
+            with self.subTest(frase=frase):
+                retorno = resposta_resenha_442(frase)
+                self.assertIsNotNone(retorno)
+                self.assertNotIn("desculpa", retorno.casefold())
+                self.assertNotIn("não posso ajudar", retorno.casefold())
 
     def test_preserva_roteador_antigo(self):
         self.assertEqual(
