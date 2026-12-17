@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 import discord
 from vdr442_ia_admin import eh_proprietario_442
-from vdr442_ia_identidades import resolver_identidade_442
+from vdr442_ia_identidades import resolver_identidade_442, normalizar_identidade_442
 from vdr442_ia_cerebro import (
     lembrar_assunto_cerebro_442, recuperar_assunto_cerebro_442,
 )
@@ -202,6 +202,62 @@ def montar_resumo_atividade_048(membro, inicio, fim, periodo, dados, falhas):
     )[:1850]
 
 
+# ────────────────────────────────────────────────────────────────────────────────
+# FUNÇÃO: localizar_vulgo_registro_048
+# Segunda fonte de identidade: cadastro de membros (vulgo/nome RP).
+# O cadastro só indica candidato; o Discord confirma ID e presença no guild.
+# ────────────────────────────────────────────────────────────────────────────────
+async def localizar_vulgo_registro_048(guild, pool, nome):
+    if pool is None or not guild:
+        return None, [], ""
+    alvo = normalizar_identidade_442(nome)
+    if len(alvo) < 2:
+        return None, [], ""
+    try:
+        async with pool.acquire() as conn:
+            rows = await asyncio.wait_for(conn.fetch("""
+                SELECT user_id, nome, vulgo FROM registros_historico
+                WHERE COALESCE(vulgo, '') ILIKE $1
+                   OR COALESCE(nome, '') ILIKE $1
+                ORDER BY data_registro DESC LIMIT 60
+            """, "%" + nome.strip() + "%"), timeout=3.0)
+        ids = set()
+        for row in rows:
+            registro = (
+                normalizar_identidade_442(row["vulgo"]),
+                normalizar_identidade_442(row["nome"]),
+            )
+            # "abobrinha" bate com um vulgo, mas não com metade
+            # de um nome civil ou campo administrativo.
+            if not any(
+                alvo == r or (len(alvo) >= 4 and alvo in r.split())
+                for r in registro if r
+            ):
+                continue
+            uid = str(row["user_id"] or "").strip()
+            if uid.isdecimal() and 15 <= len(uid) <= 22:
+                ids.add(int(uid))
+        membros = []
+        for uid in sorted(ids):
+            membro = guild.get_member(uid)
+            if membro is None:
+                try:
+                    membro = await guild.fetch_member(uid)
+                except (discord.HTTPException, discord.Forbidden,
+                        discord.NotFound):
+                    membro = None
+            if membro:
+                membros.append(membro)
+        if len(membros) == 1:
+            return membros[0], [], ""
+        if len(membros) > 1:
+            return None, membros[:5], "Mais de um cadastro combina com esse vulgo."
+        return None, [], ""
+    except Exception:
+        log.exception("PATCH 048: consulta opcional de vulgos indisponível")
+        return None, [], ""
+
+
 async def responder_atividade_semanal_048(mensagem, pool, pergunta):
     """Rota factual antes do modelo; nunca exige @ nem inventa logs."""
     pedido = analisar_pedido_atividade_048(pergunta)
@@ -230,6 +286,16 @@ async def responder_atividade_semanal_048(mensagem, pool, pergunta):
         membro, opcoes, erro = await resolver_identidade_442(
             mensagem.guild, pool, nome
         )
+        if membro is None and not opcoes:
+            # Cadastro interno complementa apelidos atuais e históricos
+            # sem transformar nome de fantasia em Discord ID inventado.
+            cadastrado, sugestoes, motivo_vulgo = await localizar_vulgo_registro_048(
+                mensagem.guild, pool, nome
+            )
+            membro = cadastrado
+            if membro is None and sugestoes:
+                opcoes = sugestoes
+                erro = motivo_vulgo
         if membro is None:
             if opcoes:
                 alternativas = ", ".join(
