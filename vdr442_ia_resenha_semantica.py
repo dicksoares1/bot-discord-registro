@@ -19,10 +19,10 @@ PEDIDO_SOCIAL_047 = re.compile(
     r"cobra|d[aá]\s+(?:um\s+)?(?:salve|esporro|bronca))\b"
 )
 ALVO_EXTERNO_047 = re.compile(
-    r"(?i)\b(?:na|no|para|pro|pra|em)\s+"
+    r"(?i)\b(?:na|no|para|pro|pra|em)\s+(?:(?:a|o|uma|um)\s+)?"
     r"(?:sala|canal|dm|privado|mensagem\s+privada)\b|"
-    r"\b(?:publica|posta|transfere|expulsa|banir|"
-    r"deleta|exclui|apaga|paga|deposit[ae])\b"
+    r"\b(?:public\w*|post\w*|transfer\w*|expuls\w*|ban\w*|"
+    r"delet\w*|exclu\w*|apag\w*|pag\w*|deposit\w*)\b"
 )
 
 
