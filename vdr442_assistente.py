@@ -42,6 +42,7 @@ from vdr442_ia_cerebro import (
     investigar_cerebro_442, instrucao_cerebro_442,
     apagar_contexto_cerebro_442,
 )
+from vdr442_ia_atividade_semanal import responder_atividade_semanal_048
 from vdr442_ia_contexto import (
     ativacao_continua_442, iniciar_sessao_442, encerrar_sessao_442,
     quer_encerrar_442, consultar_perfil_membro_442,
@@ -430,6 +431,11 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
     # PATCH 040 — saída de mensagens a canais/membros reconhecidos pelo ID real.
     # Nunca delegar ao modelo nem disparar ações por texto do histórico.
     if await executar_envio_inteligente_040(mensagem, bot, pool, pergunta):
+        return True
+
+    # PATCH 048 — atividade real: resolve nome, apelido ou vulgo sem @.
+    # Precisa vir antes do modelo para nunca inventar falta de registros.
+    if await responder_atividade_semanal_048(mensagem, pool, pergunta):
         return True
 
     # PATCH 035 — recado de resenha explícito para membro identificado,
