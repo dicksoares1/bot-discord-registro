@@ -117,6 +117,45 @@ class FakePool:
 
 
 class TestFluxo048(unittest.IsolatedAsyncioTestCase):
+    async def test_vulgo_do_cadastro_sem_arroba(self):
+        membro = SimpleNamespace(
+            id=123456789012345678, display_name="13420 - Membro RP"
+        )
+        registro = {
+            "user_id": str(membro.id),
+            "nome": "Fulano RP",
+            "vulgo": "Abobrinha",
+        }
+        class RegConn:
+            async def fetch(self, sql, *args):
+                self.args = args
+                return [registro]
+        conn = RegConn()
+        guild = SimpleNamespace(get_member=lambda uid: membro if uid == membro.id else None)
+        encontrado, candidatos, erro = await mod.localizar_vulgo_registro_048(
+            guild, FakePool(conn), "abobrinha"
+        )
+        self.assertEqual(encontrado.id, membro.id)
+        self.assertEqual(conn.args, ("%abobrinha%",))
+        self.assertEqual(candidatos, [])
+
+    async def test_vulgo_ambiguo_nao_escolhe_arbitrariamente(self):
+        rows = [
+            {"user_id": "123456789012345678", "nome": "", "vulgo": "Abobrinha"},
+            {"user_id": "223456789012345678", "nome": "", "vulgo": "Abobrinha"},
+        ]
+        class RegConn:
+            async def fetch(self, sql, *args):
+                return rows
+        guild = SimpleNamespace(
+            get_member=lambda uid: SimpleNamespace(id=uid, display_name=f"Membro {uid}")
+        )
+        encontrado, candidatos, erro = await mod.localizar_vulgo_registro_048(
+            guild, FakePool(RegConn()), "abobrinha"
+        )
+        self.assertIsNone(encontrado)
+        self.assertEqual(len(candidatos), 2)
+
     async def test_consulta_sql_real_parametrizada(self):
         conn = FakeConn()
         dados, falhas = await mod.consultar_atividade_registros_048(
