@@ -10,7 +10,7 @@ import aiohttp
 import discord
 
 log = logging.getLogger("vida_rasa_442_semantica_047")
-VERSAO_RESENHA_047 = "PATCH 047"
+VERSAO_RESENHA_047 = "PATCH 047-B"
 API_GROQ_047 = "https://api.groq.com/openai/v1/chat/completions"
 
 PEDIDO_SOCIAL_047 = re.compile(
@@ -83,25 +83,64 @@ def dados_para_resenha_047(pergunta, membro):
 # FUNÇÃO: interpretar_resultado_social_047
 # ────────────────────────────────────────────────────────────────────────────────
 def interpretar_resultado_social_047(conteudo):
-    """Somente fala estruturada, sem links, IDs ou menções arbitrárias."""
+    """Aceita JSON ou texto livre com [ALVO], sem aceitar recusa genérica.
+
+    A resposta não pode marcar outras pessoas, trazer URLs nem comandos
+    administrativos. O marcador exato mantém o ID da menção sob nosso controle.
+    """
     try:
         texto = str(conteudo or "").strip()
         if texto.startswith(chr(96) * 3):
             texto = re.sub(
                 r"^\x60{3}(?:json)?\s*|\s*\x60{3}$", "", texto
             ).strip()
-        dado = json.loads(texto)
-        if not isinstance(dado, dict) or dado.get("tipo") != "resenha":
-            return None
-        frase = str(dado.get("fala", "")).strip()
+        try:
+            dado = json.loads(texto)
+            if not isinstance(dado, dict) or dado.get("tipo") != "resenha":
+                return None
+            frase = str(dado.get("fala", "")).strip()
+        except (ValueError, TypeError):
+            # A Groq nem sempre segue rigidamente JSON: texto natural
+            # com marcador válido também deve poder chegar ao Discord.
+            frase = texto
         if (not frase or frase.count("[ALVO]") != 1
                 or len(frase) > 650):
             return None
         if re.search(r"<[@#&]|@everyone|@here|https?://", frase, re.I):
             return None
+        if re.search(
+            r"(?i)\b(?:não\s+(?:vou|posso)\s+(?:fazer|ajudar|mandar)|"
+            r"desculpa|n[aã]o\s+fa[cç]o\s+isso|"
+            r"se\s+precisar\s+de\s+ajuda\s+com\s+metas)\b", frase
+        ):
+            return None
         return frase
     except (ValueError, TypeError):
         return None
+
+
+# ────────────────────────────────────────────────────────────────────────────────
+# FUNÇÃO: fallback_resenha_semantica_047b
+# Caso o modelo não responda, a rota reconhecida NÃO retorna ao atendimento
+# genérico. Um convite à obra é tratado como brincadeira, não como agressão.
+# ────────────────────────────────────────────────────────────────────────────────
+def fallback_resenha_semantica_047b(pergunta):
+    texto = str(pergunta or "").casefold()
+    if re.search(r"\b(?:laje|lage)\b", texto):
+        return (
+            "Ô [ALVO], bora bater uma laje, cria! "
+            "Tá sem o que fazer? Vai arrumar um serviço, pô! Kkkkk."
+        )
+    if re.search(r"\b(?:trabalh\w*|servi[cç]o|obra)\b", texto):
+        return (
+            "Ô [ALVO], bora trabalhar, cria! "
+            "O serviço não vai se fazer sozinho não, pô! Kkkkk."
+        )
+    # Resenha não reconhecida pelo modelo: participação leve, sem
+    # fingir que realizou qualquer ação e sem resposta de telemarketing.
+    return "Ô [ALVO], tão te chamando pra resenha, cria! Qual foi a fita? Kkkkk."
+
+
 
 
 # ────────────────────────────────────────────────────────────────────────────────
@@ -110,9 +149,13 @@ def interpretar_resultado_social_047(conteudo):
 async def responder_resenha_semantica_047(
     mensagem, pergunta, sessao, chave_ia, modelo, bot_id
 ):
-    """Improvisa uma resenha curta; não publica em outras salas."""
+    """Resenha semântica: se reconhecida, nunca cai no atendimento genérico.
+
+    Uma falha da Groq não significa que a pessoa pediu algo inadequado.
+    Operações administrativas ficam em outros roteadores, fora desta função.
+    """
     membro = selecionar_pedido_social_047(mensagem, pergunta, bot_id)
-    if membro is None or not chave_ia or not modelo:
+    if membro is None:
         return False
     if not isinstance(mensagem.channel, (discord.TextChannel, discord.Thread)):
         return False
@@ -120,68 +163,92 @@ async def responder_resenha_semantica_047(
         return False
 
     pedido = dados_para_resenha_047(pergunta, membro)
+    fala = None
+    origem = "fallback"
     instrucao = (
-        "Você é o 442, personagem de GTA RP brasileiro: papo espontâneo, "
-        "gíria, malandragem, humor e palavrão moderado quando combinar. "
-        "Você está escrevendo UMA resposta de resenha no canal atual "
-        "para alguém explicitamente mencionado. Entenda o recado pelo "
-        "sentido e contexto, SEM exigir palavras ou frases cadastradas. "
-        "Exemplo de expressão: 'bater uma laje' significa trabalhar numa "
-        "obra e pode ser uma brincadeira para alguém sem serviço. "
-        "Para resenha inofensiva, crie uma resposta original, curta, "
-        "bem-humorada e direta; nada de discursos formais ou recusa genérica. "
-        "Se for uma operação administrativa, envio a outro canal, "
-        "ameaça real ou provocação discriminatória, escolha 'ignorar'. "
-        "Não invente fatos sobre o membro nem inclua assédio persistente. "
-        "A pessoa é representada EXCLUSIVAMENTE por [ALVO]; mantenha-o "
-        "exatamente UMA vez. Não inclua IDs, @ reais, URLs ou comandos. "
-        "Responda SOMENTE JSON com campos tipo ('resenha' ou 'ignorar') "
-        "e fala (texto usando [ALVO])."
+        "Você é o 442, personagem de GTA RP brasileiro: humor, gíria e "
+        "resenha espontânea, sem voz de atendente. O autor pediu apenas "
+        "um recado DE BRINCADEIRA a alguém mencionado no canal atual. "
+        "Entenda a intenção e o contexto sem depender de expressões fixas. "
+        "'Bater uma laje' ou 'bater uma lage' significa trabalhar numa obra: "
+        "é uma brincadeira com alguém sem serviço. Para humor benigno, "
+        "escreva 1 ou 2 frases originais, com naturalidade. "
+        "Não dê resposta burocrática como 'não vou fazer isso'. "
+        "Não invente fatos, não ameace e não envolva terceiros. "
+        "Use [ALVO] EXATAMENTE UMA VEZ. Não produza IDs, links ou menções. "
+        "Responda somente JSON com tipo='resenha' e fala='... [ALVO] ...'."
     )
     nova = sessao is None or getattr(sessao, "closed", True)
-    if nova:
-        sessao = aiohttp.ClientSession()
-    try:
-        async with sessao.post(
-            API_GROQ_047,
-            headers={"Authorization": "Bearer " + chave_ia,
-                     "Content-Type": "application/json"},
-            json={
-                "model": modelo, "temperature": 0.8,
-                "max_completion_tokens": 240,
-                "messages": [
-                    {"role": "system", "content": instrucao},
-                    {"role": "user", "content": pedido},
-                ],
-            },
-            timeout=aiohttp.ClientTimeout(total=14),
-        ) as resposta:
-            if resposta.status != 200:
-                log.warning("PATCH 047: Groq HTTP %s", resposta.status)
-                return False
-            data = await resposta.json(content_type=None)
-        fala = interpretar_resultado_social_047(
-            data["choices"][0]["message"]["content"]
+    if chave_ia and modelo:
+        if nova:
+            sessao = aiohttp.ClientSession()
+        try:
+            async with sessao.post(
+                API_GROQ_047,
+                headers={"Authorization": "Bearer " + chave_ia,
+                         "Content-Type": "application/json"},
+                json={
+                    "model": modelo, "temperature": 0.8,
+                    "max_completion_tokens": 300,
+                    "messages": [
+                        {"role": "system", "content": instrucao},
+                        {"role": "user", "content": pedido},
+                    ],
+                },
+                timeout=aiohttp.ClientTimeout(total=14),
+            ) as resposta:
+                if resposta.status == 200:
+                    data = await resposta.json(content_type=None)
+                    fala = interpretar_resultado_social_047(
+                        data["choices"][0]["message"]["content"]
+                    )
+                    if fala is not None:
+                        origem = "groq"
+                    else:
+                        log.warning(
+                            "PATCH 047-B: resposta Groq inválida/recusa msg=%s",
+                            getattr(mensagem, "id", 0)
+                        )
+                else:
+                    log.warning(
+                        "PATCH 047-B: HTTP Groq %s msg=%s",
+                        resposta.status, getattr(mensagem, "id", 0)
+                    )
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError,
+                TypeError, KeyError, IndexError):
+            log.exception(
+                "PATCH 047-B: falha da Groq; usando resenha local msg=%s",
+                getattr(mensagem, "id", 0)
+            )
+        finally:
+            if nova:
+                await sessao.close()
+    else:
+        log.warning(
+            "PATCH 047-B: Groq sem chave/modelo; usando fallback msg=%s",
+            getattr(mensagem, "id", 0)
         )
-        if fala is None:
-            log.info("PATCH 047: modelo ignorou ou não gerou resposta válida msg=%s",
-                     getattr(mensagem, "id", 0))
-            return False
 
+    if fala is None:
+        fala = fallback_resenha_semantica_047b(pergunta)
+
+    try:
         await mensagem.reply(
             fala.replace("[ALVO]", membro.mention)[:1900],
             allowed_mentions=discord.AllowedMentions(
-                everyone=False, roles=False, users=[membro], replied_user=False
+                everyone=False, roles=False, users=[membro],
+                replied_user=False,
             ),
             mention_author=False,
         )
-        log.info("PATCH 047: resenha gerada msg=%s alvo=%s",
-                 getattr(mensagem, "id", 0), membro.id)
-        return True
-    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError,
-            TypeError, KeyError, IndexError, discord.HTTPException):
-        log.exception("PATCH 047: falha isolada na resenha contextual")
-        return False
-    finally:
-        if nova:
-            await sessao.close()
+    except discord.HTTPException:
+        log.exception(
+            "PATCH 047-B: falha enviando resposta no Discord msg=%s",
+            getattr(mensagem, "id", 0)
+        )
+        # A falha de envio não autoriza disparar outra resposta genérica.
+    log.info(
+        "PATCH 047-B: rota social concluida msg=%s alvo=%s origem=%s",
+        getattr(mensagem, "id", 0), membro.id, origem
+    )
+    return True
