@@ -1,0 +1,21 @@
+name: PATCH 046 - Limites Diarios PT e SUB
+on:
+  pull_request:
+    paths:
+      - "bot.py"
+      - "tests/test_patch046_limite_diario.py"
+      - ".github/workflows/patch046-limite-diario.yml"
+  workflow_dispatch:
+
+jobs:
+  limites-diarios:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Sintaxe Python
+        run: python -m py_compile bot.py
+      - name: Testes de quota e seguranca
+        run: python -m unittest discover -s tests -p test_patch046_limite_diario.py -v
