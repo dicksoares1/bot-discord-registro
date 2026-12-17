@@ -83,7 +83,10 @@ class TestPatch046(unittest.TestCase):
         src = ast.get_source_segment(SOURCE, metodo)
         self.assertIn("eh_proprietario_442(interaction.user.id)", src)
         self.assertIn("EditarLimiteDiarioMunicaoModalV846", src)
-        self.assertIn("calc_v846_editar_limites_diarios", src)
+        self.assertIn(
+            "calc_v846_editar_limites_diarios",
+            ast.get_source_segment(SOURCE, view)
+        )
 
     def test_modal_revalida_proprietario(self):
         modal = next(n for n in TREE.body
