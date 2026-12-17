@@ -79,8 +79,11 @@ PEDIDO_BRONCA_045 = re.compile(
     r"d[aá]\s+(?:uma\s+)?bronca|d[aá]\s+um\s+esporro)\s+"
     r"(?:(?:o|a|pro|pra|para\s+o|para\s+a|ao|à)\s+)?"
     + ALVO_RESENHA_045 +
-    r"(?:\s+(?P<detalhe>.*?))?\s*[.!?]*$"
+    r"(?:\s+(?P<detalhe>(?:respeitosamente|sobre|por|porque|"
+    r"pelas?|pelos?|a\s+respeito\s+de|marca|marcar|"
+    r"menciona|mencionar|pinga)\b.*))?\s*[.!?]*$"
 )
+
 RESENHA_TEMA_045 = re.compile(
     r"(?i)\b(?:sobre|por|porque|pelas?|pelos?|a\s+respeito\s+de)\s+(.{4,125})"
 )
