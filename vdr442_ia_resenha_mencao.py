@@ -3,6 +3,7 @@
 # Não usa o LLM para identificar pessoas nem inventar IDs.
 # =============================================================================
 import logging
+import random
 import re
 import time
 
@@ -130,21 +131,40 @@ def interpretar_resenha_contextual_045(pergunta):
 
 
 def texto_resenha_contextual_045(membro, acao, tema):
-    """Respostas de RP, curtas, sem inventar fatos sobre o membro."""
+    """Resenha curta, criativa e adequada ao RP; nunca inventar fatos."""
     nome = discord.utils.escape_markdown(membro.display_name)
     if acao == "se_ferrar":
-        return f"Ô {nome}, vai se ferrar, cria! Kkkkk. É resenha, pô."
+        return random.choice((
+            f"Ô {nome}, vai se ferrar, cria! Kkkkk. É resenha, pô.",
+            f"Qual foi, {nome}? Vai se ferrar, rapaz! Kkkkk.",
+            f"Ô {nome}, se ferra pra lá, porra! Kkkkk.",
+        ))
     if acao == "cuidar":
-        return f"Ô {nome}, cuida da tua vida, porra! Kkkkk."
+        return random.choice((
+            f"Ô {nome}, cuida da tua vida, porra! Kkkkk.",
+            f"{nome}, vai cuidar das tuas parada, cria! Kkkkk.",
+        ))
     if acao == "resenha_forte":
-        return f"Ô {nome}, vai tomar no cu, porra! Kkkkk."
+        return random.choice((
+            f"Ô {nome}, vai tomar no cu, porra! Kkkkk.",
+            f"Tá de sacanagem, {nome}? Vai pra porra, cria! Kkkkk.",
+        ))
     tema = re.sub(r"<@!?\d{15,22}>|@everyone|@here", "", str(tema or "")).strip()
     tema = discord.utils.escape_mentions(discord.utils.escape_markdown(tema[:125]))
     if tema:
-        return (f"Ô {nome}, qual foi, cria? Essa parada de {tema} "
-                "tá precisando de atenção. Bora colocar as coisas em dia, pô! "
-                "Tô te cobrando na resenha, mas o papo é reto. Kkkkk.")
-    return f"Ô {nome}, tá vacilando, cria? Bora acordar pra vida, porra! Kkkkk."
+        return random.choice((
+            f"Ô {nome}, qual foi, cria? Essa parada de {tema} "
+            "tá precisando de atenção. Bora colocar as coisas em dia, pô!",
+            f"Ei, {nome}, vamo acordar, porra! Sobre {tema}, "
+            "é hora de organizar essa parada, sem caô!",
+            f"{nome}, olha o papo: {tema}. "
+            "Bora dar atenção nisso aí, cria. Tô cobrando na resenha!",
+        ))
+    return random.choice((
+        f"Ô {nome}, tá vacilando, cria? Bora acordar pra vida, porra! Kkkkk.",
+        f"{nome}, endireita esse rumo aí, cria! Que resenha é essa? Kkkkk.",
+        f"Ô {nome}, se liga, porra! Tô te cobrando na resenha.",
+    ))
 
 
 async def executar_resenha_dirigida_035(mensagem, pool, pergunta):
