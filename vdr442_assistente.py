@@ -18,7 +18,9 @@ from vdr442_ia_limpeza_conversa import (
 )
 from vdr442_ia_envios import executar_envio_inteligente_040, restaurar_envios_pendentes_040
 from vdr442_ia_resenha import responder_provocacao_442
-from vdr442_ia_resenha_mencao import executar_resenha_dirigida_035
+from vdr442_ia_resenha_mencao import (
+    executar_resenha_dirigida_035, STATUS_RESENHA_045B,
+)
 from vdr442_ia_dialogo import responder_resenha_social_039
 from vdr442_ia_dedupe import reivindicar_mensagem_442
 from vdr442_ia_historico import ler_conversa_canal_442, instrucao_historico_442
@@ -187,6 +189,10 @@ async def preparar_assistente_442(bot, pool, guild_id):
     if not IA_ATIVA or not pool or not bot.user:
         return
 
+    log.warning(
+        "442 BUILD %s iniciado guild=%s; resenha direta ativa",
+        STATUS_RESENHA_045B, guild_id
+    )
     try:
         # Mantém ID, nick e nomes atuais/anteriores correlacionados no PostgreSQL.
         registrar_observadores_identidade_442(bot, pool, guild_id)
@@ -372,6 +378,19 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
     if not await reivindicar_mensagem_442(mensagem, pool):
         return True
     pergunta = _pergunta_442(mensagem,bot.user)
+    # PATCH 045-B: consulta de versão simples para comprovar qual código
+    # está realmente rodando no Railway, sem depender da Groq.
+    if re.fullmatch(
+        r"(?i)\s*(?:vers[aã]o(?:\s+da\s+resenha)?|"
+        r"qual\s+(?:a\s+)?vers[aã]o\s+da\s+resenha)\s*[?!.]*",
+        pergunta
+    ):
+        await mensagem.reply(
+            f"👑 Vida Rasa 442 • Resenha **{STATUS_RESENHA_045B}** ativa.",
+            allowed_mentions=discord.AllowedMentions.none(),
+            mention_author=False,
+        )
+        return True
     if quer_encerrar_442(pergunta):
         encerrar_sessao_442(mensagem)
         await mensagem.reply(
@@ -411,8 +430,14 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
 
     # PATCH 035 — recado de resenha explícito para membro identificado,
     # com menção real apenas quando solicitada e sem passar pela Groq.
+    log.info(
+        "442 ROUTER resenha start build=%s msg=%s mentions=%d",
+        STATUS_RESENHA_045B, mensagem.id,
+        len(getattr(mensagem, "mentions", ()) or ())
+    )
     if await executar_resenha_dirigida_035(mensagem, pool, pergunta):
         return True
+    log.info("442 ROUTER resenha passthrough msg=%s", mensagem.id)
     # PATCH 039 — resenha simples sem Groq e sem recusa de atendimento.
     if await responder_resenha_social_039(mensagem, pool, pergunta):
         return True
