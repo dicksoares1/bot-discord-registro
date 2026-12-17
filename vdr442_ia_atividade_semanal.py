@@ -65,12 +65,19 @@ def analisar_pedido_atividade_048(pergunta):
     id_ = re.search(r"<@!?(\d{15,22})>", texto)
     if id_:
         return ("<@" + id_.group(1) + ">", texto)
+    # "se fez vendas, ações e depósito de meta" é continuação: "meta"
+    # é objeto da atividade, não o apelido do membro.
+    if re.search(r"(?i)\bse\s+fez\b", texto) and not ALVO_NOME_048.search(texto):
+        return ("", texto)
     for padrao in (ALVO_NOME_048, NOME_APOS_048):
         m = padrao.search(texto)
         if m:
             nome = m.group("nome").strip(" \t.,!?;:")
             nome = re.sub(r"(?i)^(?:o|a)\s+", "", nome).strip()
-            if len(nome) >= 2:
+            if len(nome) >= 2 and nome.casefold() not in (
+                "meta", "metas", "venda", "vendas", "galpão",
+                "galpões", "acao", "ações", "atividade", "bau"
+            ):
                 return (nome, texto)
     if REFERENCIA_048.search(texto):
         return ("", texto)
