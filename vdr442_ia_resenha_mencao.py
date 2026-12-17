@@ -167,24 +167,136 @@ def texto_resenha_contextual_045(membro, acao, tema):
     ))
 
 
+# =============================================================================
+# PATCH 045-B — ROTA DE MENÇÃO DISCORD REAL / DIAGNÓSTICO
+# Lê IDs da mensagem entregue pelo Discord; não presume IDs a partir da tela.
+# =============================================================================
+ORDEM_REAL_045B = re.compile(
+    r"(?is)^\s*(?:por\s+favor\s+)?"
+    r"(?:manda|fala|diz|avisa)\s+"
+    r"(?:(?:o|a|pro|pra|para\s+o|para\s+a|ao|à)\s+)?"
+    r"(?P<nome><@!?\d{15,22}>)\s+"
+    r"(?P<recado>(?:ir\s+)?se\s+ferrar|"
+    r"(?:ir\s+)?se\s+f[ou]der|(?:ir\s+)?tomar\s+no\s+cu|"
+    r"ir\s+pra\s+porra|cuidar\s+da\s+vida\s+del[ea])"
+    r"\s*[.!?]*\s*$"
+)
+ORDEM_BRONCA_REAL_045B = re.compile(
+    r"(?is)^\s*(?:por\s+favor\s+)?"
+    r"(?:zoa|zoar|xing(?:a|ue|ar)|cobra|cobrar|"
+    r"d[aá]\s+(?:uma\s+)?bronca|d[aá]\s+um\s+esporro)\s+"
+    r"(?:(?:o|a|pro|pra|para\s+o|para\s+a|ao|à)\s+)?"
+    r"(?P<nome><@!?\d{15,22}>)"
+    r"(?:\s+(?P<detalhe>(?:respeitosamente|sobre|por|porque|"
+    r"pelas?|pelos?|a\s+respeito\s+de)\b.{0,170}))?"
+    r"\s*[.!?]*\s*$"
+)
+STATUS_RESENHA_045B = "PATCH 045-B"
+
+
+def interpretar_resenha_mencao_real_045b(mensagem, pergunta, bot_user_id=None):
+    """Interpreta @membro REAL em ordens curtas, sem recorrer ao Groq.
+
+    Returns (nome, acao, marcar, tema) ou None; uma menção só por ordem.
+    """
+    texto = str(pergunta or "").strip()[:450]
+    if (not texto or PERGUNTA_HIPOTETICA_045.match(texto)
+            or BLOQUEIO_ADMIN_045.search(texto)
+            or re.search(r"(?i)@(everyone|here)\b", texto)):
+        return None
+    mencoes = [
+        u for u in getattr(mensagem, "mentions", ()) or ()
+        if getattr(u, "id", None) != bot_user_id
+    ]
+    if len(mencoes) != 1:
+        return None
+    alvo = mencoes[0]
+    uid = getattr(alvo, "id", None)
+    if not isinstance(uid, int):
+        return None
+    tokens = (f"<@{uid}>", f"<@!{uid}>")
+    if not any(token in texto for token in tokens):
+        # O cliente Discord apresenta @apelido, mas o texto bruto normalmente
+        # contém <@ID>. Se o cliente entregou outro formato, não inventar IDs.
+        # Reconhecer somente @apelido EXATO pertencente ao membro mencionado.
+        nomes = {
+            str(getattr(alvo, attr, "") or "").strip()
+            for attr in ("display_name", "nick", "global_name", "name")
+        }
+        nomes.discard("")
+        substituido = False
+        for nome in sorted(nomes, key=len, reverse=True):
+            expressao = re.compile(r"(?i)@" + re.escape(nome) + r"(?=\s|[.!?]|$)")
+            texto, vezes = expressao.subn(f"<@{uid}>", texto, count=1)
+            if vezes:
+                substituido = True
+                break
+        if not substituido:
+            return None
+
+    direta = ORDEM_REAL_045B.fullmatch(texto)
+    if direta:
+        token = direta.group("nome")
+        if token not in tokens:
+            return None
+        recado = direta.group("recado").casefold()
+        acao = ("se_ferrar" if "ferrar" in recado else
+                "cuidar" if "cuidar" in recado else "resenha_forte")
+        return token, acao, True, ""
+    bronca = ORDEM_BRONCA_REAL_045B.fullmatch(texto)
+    if bronca and bronca.group("nome") in tokens:
+        detalhe = str(bronca.group("detalhe") or "")
+        tema = RESENHA_TEMA_045.search(detalhe)
+        return bronca.group("nome"), "bronca", True, (
+            tema.group(1).strip()[:125] if tema else ""
+        )
+    return None
+
+
+# ────────────────────────────────────────────────────────────────────────────────
+# FUNÇÃO COMPLETA: executar_resenha_dirigida_035 — PATCH 045-B
+# ────────────────────────────────────────────────────────────────────────────────
 async def executar_resenha_dirigida_035(mensagem, pool, pergunta):
-    """Uma menção real, só quando a ordem é nova e explícita."""
-    ordem = interpretar_resenha_035(pergunta)
-    contextual = None
-    if ordem is None:
-        contextual = interpretar_resenha_contextual_045(pergunta)
+    """Resenha real com identificação canônica, sem vazamento a terceiros."""
+    ordem_legada = interpretar_resenha_035(pergunta)
+    if ordem_legada is not None:
+        nome, recado, marcar = ordem_legada
+        contextual = None
+        origem = "035"
+    else:
+        contextual = interpretar_resenha_mencao_real_045b(
+            mensagem, pergunta,
+            getattr(getattr(mensagem, "guild", None), "me", None).id
+            if getattr(getattr(mensagem, "guild", None), "me", None) else None
+        )
+        origem = "045-B"
         if contextual is None:
+            contextual = interpretar_resenha_contextual_045(pergunta)
+            origem = "045"
+        if contextual is None:
+            log.info(
+                "442 RESENHA 045-B nao corresponde id=%s canal=%s mentions=%d",
+                getattr(mensagem, "id", 0),
+                getattr(getattr(mensagem, "channel", None), "id", 0),
+                len(getattr(mensagem, "mentions", ()) or ())
+            )
             return False
         nome, acao, marcar, tema = contextual
         recado = ""
-    else:
-        nome, recado, marcar = ordem
+
     if not mensagem.guild:
         return True
+
+    # O Discord precisa validar a identidade de quem foi citado.
+    # O resolvedor existente também cobre nome RP e passaporte sem inventar IDs.
     membro, opcoes, erro = await resolver_identidade_442(
         mensagem.guild, pool, nome
     )
     if membro is None:
+        log.warning(
+            "442 RESENHA alvo nao encontrado id=%s origem=%s",
+            getattr(mensagem, "id", 0), origem
+        )
         if opcoes:
             alternativas = ", ".join(
                 discord.utils.escape_markdown(m.display_name)
@@ -194,10 +306,12 @@ async def executar_resenha_dirigida_035(mensagem, pool, pergunta):
         else:
             resposta = erro or "Não achei esse mano. Me manda o @ ou o passaporte."
         await mensagem.reply(
-            resposta, allowed_mentions=discord.AllowedMentions.none(),
+            resposta,
+            allowed_mentions=discord.AllowedMentions.none(),
             mention_author=False
         )
         return True
+
     if not mensagem.channel.permissions_for(membro).view_channel:
         await mensagem.reply(
             "Esse mano não vê essa sala, cria. Não vou mandar ping no vazio.",
@@ -205,9 +319,9 @@ async def executar_resenha_dirigida_035(mensagem, pool, pergunta):
             mention_author=False
         )
         return True
+
     chave = (mensagem.guild.id, mensagem.channel.id, mensagem.author.id, membro.id)
     agora = time.monotonic()
-    # Coloca cooldown somente na menção, não em respostas normais.
     if marcar and agora - _ultimos_pings_035.get(chave, -1e9) < INTERVALO_PING_035:
         await mensagem.reply(
             "Já chamei esse mano agora há pouco, cria.",
@@ -215,21 +329,32 @@ async def executar_resenha_dirigida_035(mensagem, pool, pergunta):
             mention_author=False
         )
         return True
+
     if marcar:
         _ultimos_pings_035[chave] = agora
-    if "tomar no cu" in recado or "se foder" in recado or "se fuder" in recado:
-        frase = "vai tomar no cu e cuidar da tua vida, porra. Kkkkk"
-    else:
-        frase = "vai cuidar da tua vida, porra. Kkkkk"
-    destino = membro.mention if marcar else discord.utils.escape_markdown(membro.display_name)
-    if contextual is not None:
-        frase = texto_resenha_contextual_045(membro, acao, tema)
-        # Não repetir o nome duas vezes: substitui pelo ping, se solicitado.
-        if marcar:
-            frase = frase.replace(discord.utils.escape_markdown(membro.display_name), membro.mention, 1)
-        resposta = frase
-    else:
+
+    if contextual is None:
+        if "tomar no cu" in recado or "se foder" in recado or "se fuder" in recado:
+            frase = "vai tomar no cu e cuidar da tua vida, porra. Kkkkk"
+        else:
+            frase = "vai cuidar da tua vida, porra. Kkkkk"
+        destino = (
+            membro.mention if marcar
+            else discord.utils.escape_markdown(membro.display_name)
+        )
         resposta = f"{destino}, {frase}"
+    else:
+        resposta = texto_resenha_contextual_045(membro, acao, tema)
+        if marcar:
+            resposta = resposta.replace(
+                discord.utils.escape_markdown(membro.display_name),
+                membro.mention, 1
+            )
+
+    log.info(
+        "442 RESENHA 045-B concluida id=%s origem=%s alvo=%s mencionar=%s",
+        getattr(mensagem, "id", 0), origem, membro.id, marcar
+    )
     await mensagem.reply(
         resposta,
         allowed_mentions=discord.AllowedMentions(
