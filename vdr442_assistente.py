@@ -22,6 +22,9 @@ from vdr442_ia_resenha_mencao import (
     executar_resenha_dirigida_035, STATUS_RESENHA_045B,
 )
 from vdr442_ia_dialogo import responder_resenha_social_039
+from vdr442_ia_resenha_semantica import (
+    responder_resenha_semantica_047, VERSAO_RESENHA_047,
+)
 from vdr442_ia_dedupe import reivindicar_mensagem_442
 from vdr442_ia_historico import ler_conversa_canal_442, instrucao_historico_442
 from vdr442_ia_pesquisa_autonoma import pesquisar_autonomo_043
@@ -386,7 +389,8 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
         pergunta
     ):
         await mensagem.reply(
-            f"👑 Vida Rasa 442 • Resenha **{STATUS_RESENHA_045B}** ativa.",
+            f"👑 Vida Rasa 442 • Resenha **{VERSAO_RESENHA_047}** ativa "
+            f"(compatível com {STATUS_RESENHA_045B}).",
             allowed_mentions=discord.AllowedMentions.none(),
             mention_author=False,
         )
@@ -440,6 +444,14 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
     log.info("442 ROUTER resenha passthrough msg=%s", mensagem.id)
     # PATCH 039 — resenha simples sem Groq e sem recusa de atendimento.
     if await responder_resenha_social_039(mensagem, pool, pergunta):
+        return True
+
+    # PATCH 047 — resenha aberta: usa IA para interpretar qualquer recado
+    # social a um membro efetivamente marcado, sem exigir frase exata.
+    # Não toca em ações administrativas nem em envios para outras salas.
+    if await responder_resenha_semantica_047(
+        mensagem, pergunta, session, chave_ia, IA_MODELO, bot.user.id
+    ):
         return True
 
     # PATCH 042 — localizar canais reais do Discord antes de inventar
@@ -653,6 +665,21 @@ async def responder_assistente_442(mensagem, bot, pool, metas_cache,
                 log.exception("442: não foi possível consultar estilo do membro")
         sistema=(
             instrucao_cerebro_442() + "\n"
+            "PATCH 047: a conversa é livre e orientada pela intenção, não "
+            "pelas listas de frases antigas. Para resenha, brincadeiras, "
+            "cobranças leves de GTA RP ou expressões regionais desconhecidas, "
+            "interprete pelo contexto antes de responder. Por exemplo, "
+            "'vai bater uma laje, tá sem o que fazer' quer dizer ir trabalhar "
+            "numa construção; é brincadeira, não um pedido de dano real. "
+            "Se a pessoa pede apenas para brincar com um membro no chat atual, "
+            "responda curto e naturalmente, com humor e gírias quando couber. "
+            "Não use 'não vou fazer isso' nem ofereça ajuda com metas/estoque "
+            "como resposta-padrão a resenha inofensiva. "
+            "Distinga claramente resposta conversacional de ação externa: "
+            "para mensagens em outras salas, alterações de dados ou comandos "
+            "administrativos, somente ferramentas com checagem real autorizam. "
+            "Quando não houver fonte ou ferramenta, não finja que executou. "
+
             "Você é 442, personalidade ORIGINAL do Discord de GTA RP. "
             "Tua voz tem ritmo de drama urbano brasileiro: fala rápida, "
             "gíria natural, malandragem de RP, humor ácido e respostas afiadas. "
